@@ -21,9 +21,31 @@ body {
   overscroll-behavior: none;
   font-family: var(--font-family-primary);
   font-size: var(--font-size-md);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-normal);
+  letter-spacing: 0.01em;
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-display);
+  color: var(--color-text-primary);
+  text-wrap: balance;
+}
+
+p {
+  line-height: var(--line-height-normal);
+  color: var(--color-text-secondary);
 }
 
 /* Evita que el tactil “arranque” toda la ventana; solo scrollea .main-content */
@@ -80,6 +102,6 @@ h1, h2, h3, h4, h5, h6, p {
 }
 
 ::selection {
-  background: rgba(31, 54, 104, 0.18);
+  background: rgba(39, 174, 96, 0.22);
   color: var(--color-text-primary);
 }

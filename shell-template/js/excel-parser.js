@@ -1,12 +1,13 @@
 /** Parseo Excel: horas de pago por turno; el día se valida sumando turnos. */
 
 const HOUR_BASE = 9.6;
-const HOUR_HALF = 10.1;
-const HOUR_MAX = 10.6;
-const HOUR_EXTRA_2 = 11.6;
+const HOUR_HALF = 10.1; // +0.5 h
+const HOUR_MAX = 10.6; // +1 h
+const HOUR_EXTRA_15 = 11.1; // +1.5 h
+const HOUR_EXTRA_2 = 11.6; // compat
 const HOUR_DAY_CAP = 12;
 
-const HOUR_STEPS = [HOUR_BASE, HOUR_HALF, HOUR_MAX, HOUR_EXTRA_2, HOUR_DAY_CAP];
+const HOUR_STEPS = [HOUR_BASE, HOUR_HALF, HOUR_MAX, HOUR_EXTRA_15, HOUR_EXTRA_2, HOUR_DAY_CAP];
 const HOUR_EXACT_EPS = 0.02;
 
 const HOURS_LABEL = "Suma de Horas Pago";
@@ -28,11 +29,10 @@ export function matchExactHourStep(hours) {
 
 /**
  * Clasifica suma del día (COSTO DE COSECHA) — solo valores exactos:
- * - posible-salida: > 0 y < 9.6 (ej. 5.5 primera pasada → revisar pase)
- * - ok: exacto 9.6 o 11.6
- * - aviso: exacto 10.1
- * - aviso-hora: exacto 10.6 o 12
- * - rojo: cualquier otro (ej. 9.63, 11.37) o > 12
+ * - posible-salida: > 0 y < 9.6
+ * - ok: exacto 9.6
+ * - aviso: extras 10.1 (+0.5), 10.6 (+1), 11.1 (+1.5), 11.6, 12
+ * - rojo: cualquier otro o > 12
  */
 function formatHoursDisplay(hours) {
   if (hours == null || !Number.isFinite(hours)) return "";
@@ -53,19 +53,31 @@ export function classifyDayHours(hours) {
   }
 
   const exact = matchExactHourStep(rounded);
-  if (exact === HOUR_BASE || exact === HOUR_EXTRA_2) {
+  if (exact === HOUR_BASE) {
     return { flag: "ok", tip: "" };
   }
   if (exact === HOUR_HALF) {
     return {
       flag: "aviso",
-      tip: `Suma ${formatHoursDisplay(rounded)} h (extra 10.1).`
+      tip: `Suma ${formatHoursDisplay(rounded)} h (media hora extra · 10.1).`
     };
   }
   if (exact === HOUR_MAX) {
     return {
-      flag: "aviso-hora",
-      tip: `Suma ${formatHoursDisplay(rounded)} h (extra 10.6).`
+      flag: "aviso",
+      tip: `Suma ${formatHoursDisplay(rounded)} h (1 h extra · 10.6).`
+    };
+  }
+  if (exact === HOUR_EXTRA_15) {
+    return {
+      flag: "aviso",
+      tip: `Suma ${formatHoursDisplay(rounded)} h (1.5 h extra · 11.1).`
+    };
+  }
+  if (exact === HOUR_EXTRA_2) {
+    return {
+      flag: "aviso",
+      tip: `Suma ${formatHoursDisplay(rounded)} h (extra 11.6).`
     };
   }
   if (exact === HOUR_DAY_CAP) {
@@ -965,4 +977,14 @@ export function parseExcelBuffer(buffer, fileName = "archivo.xlsx") {
   };
 }
 
-export { HOUR_BASE, HOUR_HALF, HOUR_MAX, HOUR_EXTRA_2, HOUR_DAY_CAP, HOUR_STEPS, HOURS_LABEL, FALLBACK };
+export {
+  HOUR_BASE,
+  HOUR_HALF,
+  HOUR_MAX,
+  HOUR_EXTRA_15,
+  HOUR_EXTRA_2,
+  HOUR_DAY_CAP,
+  HOUR_STEPS,
+  HOURS_LABEL,
+  FALLBACK
+};

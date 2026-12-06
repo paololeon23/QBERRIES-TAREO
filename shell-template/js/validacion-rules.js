@@ -1,13 +1,20 @@
 /** Motor de reglas: valida suma del día (turnos) solo en COSTO DE COSECHA. */
 
-import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261006var1";
-import { countSupervisoresCosto } from "./validacion-kpi.js";
-import { getHorariosCosecha, isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261006var1";
+import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261206h730";
+import {
+  countSupervisoresCosto,
+  isSupervisorSoloHorasEquipo,
+  isActividadCosechaKpi,
+  isActividadScanerKpi,
+  isActividadSupervisorCosechaKpi,
+  normNombreKpi
+} from "./validacion-kpi.js?v=20261206sup1";
+import { getHorariosCosecha, isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261206h730";
 
 /**
  * Horarios COSTO DE COSECHA (ver horarios-cosecha.js):
- * - LICAPA / LICAPA III + actividades cosecha: 06:45→12:00 / 13:00→17:21
- * - LICAPA II u otras actividades: 06:30→12:00 / 13:00→17:06
+ * - Entrada 07:30→12:00 / 13:00→18:06
+ * - Extras de salida: +0.5 / +1 / +1.5 h (18:36 / 19:06 / 19:36)
  */
 const REST_GAP_MIN = 60;
 
@@ -98,11 +105,12 @@ export function validateDataset(parsed) {
     documentoVacio: [],
     trabajadorVacio: [],
     actividadNoPermitida: [],
+    equipoIncompleto: [],
     supervisorAlerts: []
   };
 
   // Turno duplicado: mismo DNI + fecha + misma HORA DE INICIO programada (HH:MM).
-  // Mañana 06:30/06:45 y tarde 13:00 son 2 turnos normales, no duplicado.
+  // Mañana 07:30 y tarde 13:00 son 2 turnos normales, no duplicado.
   // No usar Hora Inicio Real (el Excel copia el reloj en filas Copia=Si).
   const byShift = new Map();
   rows.forEach((row) => {
@@ -355,13 +363,24 @@ export function validateDataset(parsed) {
             });
           }
 
-          if (second.horaFinMin != null && second.horaFinMin < hz.secondEndMin) {
-            ordered.filter((r) => sameTurn(r, second)).forEach((r) => {
-              markFinAviso(
-                r,
-                `2.º corte termina ${hz.secondEndLabel} o más. Puso: ${horarioPuesto(r)}.`
-              );
-            });
+          if (second.horaFinMin != null) {
+            const fin2 = second.horaFinMin;
+            const okFin2 =
+              (hz.secondEndMins && hz.secondEndMins.has(fin2)) ||
+              fin2 === hz.secondEndMin ||
+              fin2 > hz.secondEndMin;
+            if (!okFin2) {
+              const extras =
+                Array.isArray(hz.secondEndExtraLabels) && hz.secondEndExtraLabels.length
+                  ? hz.secondEndExtraLabels.join(" / ")
+                  : hz.secondEndLabel;
+              ordered.filter((r) => sameTurn(r, second)).forEach((r) => {
+                markFinAviso(
+                  r,
+                  `2.º corte termina ${extras}. Puso: ${horarioPuesto(r)}.`
+                );
+              });
+            }
           }
         }
 
@@ -531,6 +550,67 @@ export function validateDataset(parsed) {
         : row.flags.includes("posible-salida")
           ? "posible-salida"
           : "ok";
+  });
+
+  // Equipo de supervisor: si tarean SUPERVISOR DE COSECHA, el grupo debe tener
+  // COSECHA + SCANER (nombres varían; se busca por combinación de actividades).
+  // Excepción LEON VARGAS / POLO VILLANUEVA: solo horas (ya validadas arriba).
+  const equiposPorSup = new Map();
+  rows.forEach((row) => {
+    if (!row.esCostoCosecha) return;
+    const supKey = normNombreKpi(row.supervisor);
+    if (!supKey) return;
+    const key = `${row.fecha || ""}|${supKey}|${normNombreKpi(row.fundo)}`;
+    if (!equiposPorSup.has(key)) {
+      equiposPorSup.set(key, {
+        supervisor: row.supervisor,
+        fecha: row.fecha || "",
+        fundo: row.fundo || "",
+        rows: [],
+        hasSupCosecha: false,
+        hasCosecha: false,
+        hasScaner: false
+      });
+    }
+    const g = equiposPorSup.get(key);
+    g.rows.push(row);
+    if (isActividadSupervisorCosechaKpi(row.actividad)) g.hasSupCosecha = true;
+    if (isActividadCosechaKpi(row.actividad)) g.hasCosecha = true;
+    if (isActividadScanerKpi(row.actividad)) g.hasScaner = true;
+  });
+
+  equiposPorSup.forEach((g) => {
+    if (!g.hasSupCosecha) return;
+    if (isSupervisorSoloHorasEquipo(g.supervisor)) return;
+    const faltan = [];
+    if (!g.hasCosecha) faltan.push("COSECHA");
+    if (!g.hasScaner) faltan.push("SCANER");
+    if (!faltan.length) return;
+
+    const detalle =
+      `Equipo incompleto: con SUPERVISOR DE COSECHA debe haber COSECHA y SCANER. ` +
+      `Falta: ${faltan.join(" y ")}.`;
+    findings.equipoIncompleto.push({
+      supervisor: g.supervisor,
+      fecha: g.fecha,
+      fundo: g.fundo,
+      faltan,
+      detalle,
+      rowIndex: g.rows[0]?.rowIndex
+    });
+
+    // Marca solo filas SUPERVISOR DE COSECHA (1 señal por persona-día del titular).
+    g.rows
+      .filter((row) => isActividadSupervisorCosechaKpi(row.actividad))
+      .forEach((row) => {
+        if (!row.flags.includes("rojo")) row.flags.push("rojo");
+        if (!row.flags.includes("equipo-incompleto")) row.flags.push("equipo-incompleto");
+        row.tipEquipo =
+          row.tipEquipo ||
+          `${detalle} (León Vargas / Polo Villanueva: solo se validan horas).`;
+        row.dayFlags.equipo = "rojo";
+        row.status = "rojo";
+      });
   });
 
   const bySupervisor = new Map();

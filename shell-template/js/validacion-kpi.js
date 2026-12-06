@@ -124,6 +124,36 @@ export function isActividadContadaPorGrupo(actividad) {
   return ACTIVIDADES_POR_GRUPO.has(normActividadKpi(actividad));
 }
 
+/**
+ * Supervisores que tarean SUPERVISOR DE COSECHA pero no siempre llevan
+ * COSECHA + SCANER en el equipo: solo se validan horas (no la combinación).
+ * Match por apellido compuesto (los nombres varían / se invierten).
+ */
+const SUPERVISORES_SOLO_HORAS_EQUIPO = [
+  "LEON VARGAS",
+  "POLO VILLANUEVA",
+  "VILLANUEVA POLO"
+].map(normNombreKpi);
+
+export function isSupervisorSoloHorasEquipo(supervisor) {
+  const n = normNombreKpi(supervisor);
+  if (!n) return false;
+  return SUPERVISORES_SOLO_HORAS_EQUIPO.some((key) => n.includes(key));
+}
+
+export function isActividadCosechaKpi(actividad) {
+  return normActividadKpi(actividad) === "cosecha";
+}
+
+export function isActividadScanerKpi(actividad) {
+  const a = normActividadKpi(actividad);
+  return a === "scaner" || a === "scanner" || a === "escaner";
+}
+
+export function isActividadSupervisorCosechaKpi(actividad) {
+  return normActividadKpi(actividad) === "supervisor de cosecha";
+}
+
 /** No cuentan en KPI/tabla Resumen aunque aparezcan en tareo. */
 const SUPERVISORES_EXCLUIDOS_RESUMEN = new Set(
   [

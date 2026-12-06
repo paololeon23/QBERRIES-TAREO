@@ -6,14 +6,14 @@ import {
   HOURS_LABEL,
   HOUR_BASE,
   isNombreTrabajadorVacio
-} from "./excel-parser.js?v=20261006var1";
+} from "./excel-parser.js?v=20261206h730";
 import {
   ACTIVIDADES_HORARIO_NUEVO,
   isActividadHorarioNuevo,
   matchActividadHorarioNuevoLabel,
   normActividadHorario,
   actividadHorarioKey
-} from "./horarios-cosecha.js?v=20261006var1";
+} from "./horarios-cosecha.js?v=20261206h730";
 
 const ACT_SIN_ACTIVIDAD = "(Sin actividad)";
 
@@ -408,6 +408,12 @@ export function collapseToDayRows(rows) {
       if (row.tipTrabajador) agg.tipTrabajador = row.tipTrabajador;
       if (!String(agg.trabajador || "").trim()) agg.trabajador = "";
     }
+    if (row.dayFlags?.equipo === "rojo") {
+      agg.dayFlags = { ...(agg.dayFlags || {}), equipo: "rojo" };
+      if (row.tipEquipo) agg.tipEquipo = row.tipEquipo;
+    } else if (row.tipEquipo) {
+      agg.tipEquipo = row.tipEquipo;
+    }
     if (row.codigoTrabajador && !agg.codigoTrabajador) {
       agg.codigoTrabajador = row.codigoTrabajador;
     }
@@ -609,9 +615,9 @@ export function populateFilters(state, options = {}) {
     estado.disabled = false;
     estado.innerHTML = `
       <option value="">Estado horas</option>
-      <option value="ok">OK = 9.6 / 11.6</option>
+      <option value="ok">OK = 9.6</option>
       <option value="posible-salida">Posible pase &lt; 9.6</option>
-      <option value="aviso">Advertencia ≤ 12</option>
+      <option value="aviso">Extra 10.1 / 10.6 / 11.1</option>
       <option value="rojo">Error &gt; 12</option>
     `;
     if (["", "ok", "posible-salida", "aviso", "rojo"].includes(prev)) estado.value = prev;
@@ -986,7 +992,18 @@ export function renderTable(state, filteredRows, options = {}) {
         <tr class="${rowClass}" data-row-index="${row.rowIndex}">
           <td class="${docClass}"${docTip ? tipAttr(docTip) : ""}>${docText}</td>
           <td class="${trabClass}"${trabEmpty ? tipAttr(tipTrabajador) : ""}>${trabText}</td>
-          <td>${escapeHtml(row.supervisor)}</td>
+          <td class="${
+            row.dayFlags?.equipo === "rojo" || (row.flags || []).includes("equipo-incompleto")
+              ? "is-cell-danger has-tip has-tip--cell"
+              : ""
+          }"${
+            row.tipEquipo || (row.flags || []).includes("equipo-incompleto")
+              ? tipAttr(
+                  row.tipEquipo ||
+                    "Equipo incompleto: con SUPERVISOR DE COSECHA debe haber COSECHA y SCANER."
+                )
+              : ""
+          }>${escapeHtml(row.supervisor)}</td>
           <td>${escapeHtml(row.fundo)}</td>
           <td>${escapeHtml(row.macroPartida)}</td>
           <td class="${actClass}"${actInvalid ? tipAttr(tipActividad) : ""}>${actText}</td>

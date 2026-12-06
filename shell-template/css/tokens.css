@@ -9,21 +9,23 @@
   --color-brand-gradient: linear-gradient(135deg, #27ae60 0%, #4fb04a 55%, #c4d62e 100%);
 
   /* Surfaces */
-  --color-bg-primary: #f5faf7;
-  --color-bg-secondary: #e8f6ee;
+  --color-bg-primary: #f4f8f5;
+  --color-bg-secondary: #e7f4ec;
   --color-bg-surface: #ffffff;
   --color-bg-elevated: #ffffff;
-  --color-bg-glass: rgba(255, 255, 255, 0.78);
-  --color-bg-sidebar: #fbfefc;
+  --color-bg-glass: rgba(255, 255, 255, 0.82);
+  --color-bg-sidebar: #ffffff;
   --color-bg-hover: rgba(39, 174, 96, 0.08);
   --color-bg-active: rgba(39, 174, 96, 0.14);
+  --color-bg-main:
+    linear-gradient(180deg, #f7fbf8 0%, #f2f7f4 42%, #eef5f0 100%);
 
   /* Text */
-  --color-text-primary: #122018;
-  --color-text-secondary: #4a6354;
-  --color-text-tertiary: #7a9486;
+  --color-text-primary: #0f1f16;
+  --color-text-secondary: #3f5648;
+  --color-text-tertiary: #6b8174;
   --color-text-inverse: #ffffff;
-  --color-text-brand: #27ae60;
+  --color-text-brand: #1f9a54;
 
   /* Semantic */
   --color-success: #27ae60;
@@ -47,8 +49,8 @@
   --color-shadow-brand: 0 4px 20px rgba(39, 174, 96, 0.22);
 
   /* Typography */
-  --font-family-primary: "Source Sans 3", "Segoe UI", sans-serif;
-  --font-family-display: "Manrope", "Source Sans 3", sans-serif;
+  --font-family-primary: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-family-display: "Manrope", "Source Sans 3", system-ui, sans-serif;
   --font-size-xs: 0.6875rem;
   --font-size-sm: 0.8125rem;
   --font-size-md: 0.9375rem;
@@ -62,11 +64,15 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  --line-height-tight: 1.25;
+  --font-weight-extrabold: 800;
+  --line-height-tight: 1.2;
+  --line-height-snug: 1.35;
   --line-height-normal: 1.5;
-  --line-height-relaxed: 1.75;
-  --letter-spacing-tight: -0.02em;
-  --letter-spacing-wide: 0.04em;
+  --line-height-relaxed: 1.7;
+  --letter-spacing-tight: -0.025em;
+  --letter-spacing-display: -0.03em;
+  --letter-spacing-wide: 0.06em;
+  --letter-spacing-label: 0.08em;
 
   /* Spacing — 4px base grid */
   --spacing-0: 0;
@@ -77,7 +83,7 @@
   --spacing-5: 1.25rem;
   --spacing-6: 1.5rem;
   --spacing-7: 1.75rem;
-  --spacing-8: 1rem;
+  --spacing-8: 2rem;
   --spacing-10: 2.5rem;
   --spacing-12: 3rem;
   --spacing-16: 4rem;

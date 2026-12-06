@@ -1,11 +1,11 @@
 /** Vista Resumen: tabla por supervisor/fundo + gráfico + errores. */
 
-import { collapseToDayRows, matchVariedadFilter } from "./validacion-table.js?v=20261006var3";
+import { collapseToDayRows, matchVariedadFilter } from "./validacion-table.js?v=20261206h730";
 import {
   getHorariosCosecha,
   horarioMananaLabel,
   horarioTardeLabel
-} from "./horarios-cosecha.js?v=20261006var1";
+} from "./horarios-cosecha.js?v=20261206h730";
 import {
   countCosechaCosto,
   countAuxiliarCalidad,
@@ -16,7 +16,7 @@ import {
   filterGruposResumen,
   filterRowsResumenExcluidos,
   isSupervisorExcluidoResumen
-} from "./validacion-kpi.js?v=20260930cal1";
+} from "./validacion-kpi.js?v=20261206sup1";
 
 const SUPERVISORES_LICAPA_URL = "data/supervisores-licapa.json?v=20260922ruben";
 const SUPERVISORES_GENERALES_URL = "data/supervisores-generales-licapa.json?v=20260922ruben";
@@ -66,7 +66,9 @@ const ADMIN_COSECHA_NOMBRES = [
   "RAZURI ARAMBULO MIGUEL FERNANDO",
   "LEON VARGAS DEYSI TATIANA",
   "MARTINEZ REYES WILSON ALFREDO",
+  "POLO VILLANUEVA JHORDY MICHAEL",
   "POLO VILLANUEVA JHRODY MICHAEL",
+  "VILLANUEVA POLO JHORDY MICHAEL",
   "VILLANUEVA POLO JHRODY MICHAEL",
   "LEON ANTUNEZ CRISTOPHER PAOLO",
   "ANTUNEZ LEON CRISTOPHER PAOLO",
@@ -1907,7 +1909,7 @@ function filaCoincideOficial(m, row) {
   return false;
 }
 
-/** Fundo donde arrancó de mañana (06:30/06:45), no a donde se pasó después. */
+/** Fundo donde arrancó de mañana (07:30), no a donde se pasó después. */
 function fundoOrigenOficial(m, rows) {
   let bestManana = null;
   let bestAny = null;

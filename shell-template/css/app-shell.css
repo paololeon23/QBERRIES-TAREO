@@ -38,10 +38,10 @@
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 0.85rem 1rem 1rem;
+  padding: 1rem 1.15rem 1.25rem;
   overflow-x: hidden;
   overflow-y: auto;
-  background: #ffffff;
+  background: var(--color-bg-main);
   overscroll-behavior: contain;
   overscroll-behavior-x: none;
   -webkit-overflow-scrolling: touch;
@@ -63,8 +63,11 @@
   background: #fff;
   border-top: 1px solid var(--color-border-soft);
   padding: 0.55rem 1rem;
-  font-size: 0.625rem;
-  color: #1a3a28;
+  font-family: var(--font-family-primary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary);
 }
 
 .footer__version {

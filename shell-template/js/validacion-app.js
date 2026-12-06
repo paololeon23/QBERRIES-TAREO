@@ -1,7 +1,7 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
-import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261006var1";
-import { validateDataset } from "./validacion-rules.js?v=20261006var1";
+import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261206h730";
+import { validateDataset } from "./validacion-rules.js?v=20261206sup1";
 import {
   isFillingTareoFilters,
   populateFilters,
@@ -24,8 +24,8 @@ import {
   syncActividadFilterButton,
   matchVariedadFilter,
   setLoteVariedadResolver
-} from "./validacion-table.js?v=20261006var3";
-import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20260930cal1";
+} from "./validacion-table.js?v=20261206sup1";
+import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20261206sup1";
 import {
   openResumenModal,
   closeResumenModal,
@@ -41,8 +41,8 @@ import {
   esExcluidoDeCosechadores,
   esFilaSupervisorTitular,
   collectCosechadoresUnicosKeys
-} from "./validacion-resumen.js?v=20261006var3";
-import { isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261006var1";
+} from "./validacion-resumen.js?v=20261206sup1";
+import { isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261206h730";
 import { getCurrentRoute } from "./shell.js";
 
 const HISTORY_KEY = "qb-validacion-history";
@@ -84,9 +84,10 @@ const KPI_HELP = {
     title: "Supervisores",
     tone: "info",
     html: `
-      <p>Equipos en <strong>COSTO DE COSECHA</strong>: cada supervisor = 1 grupo (1 scaner + cosecha + supervisor de cosecha).</p>
+      <p>Equipos en <strong>COSTO DE COSECHA</strong>: cada supervisor = 1 grupo (<strong>COSECHA + SCANER + SUPERVISOR DE COSECHA</strong>). Se busca por combinación de actividades (los nombres cambian).</p>
       <ul>
         <li>Cuenta <strong>grupos</strong>, no filas repetidas.</li>
+        <li><strong>León Vargas</strong> y <strong>Polo Villanueva</strong>: no exigen las 3; solo se validan horas.</li>
       </ul>`
   },
   scaner: {
@@ -112,7 +113,7 @@ const KPI_HELP = {
     title: "Error ≠ exacto",
     tone: "danger",
     html: `
-      <p>Personas-día en <strong>error</strong> dentro de <strong>COSTO DE COSECHA</strong>: suma distinta de <strong>9.6 / 10.1 / 10.6 / 11.6 / 12</strong> (ej. 9.63, 11.37), suma &gt; 12 h, horario incompleto/inválido, CECO vacío, <strong>Documento vacío</strong>, <strong>DNI/Código sin nombre</strong> (vacío o “NO VERIFICADO”) o <strong>actividad no permitida</strong> (fuera de las 9 autorizadas).</p>
+      <p>Personas-día en <strong>error</strong> dentro de <strong>COSTO DE COSECHA</strong>: suma distinta de <strong>9.6 / 10.1 / 10.6 / 11.1 / 11.6 / 12</strong> (ej. 9.63, 11.37), suma &gt; 12 h, horario incompleto/inválido, CECO vacío, <strong>Documento vacío</strong>, <strong>DNI/Código sin nombre</strong> (vacío o “NO VERIFICADO”), <strong>actividad no permitida</strong> o <strong>equipo incompleto</strong> (SUPERVISOR DE COSECHA sin COSECHA y/o SCANER; León Vargas / Polo Villanueva solo horas).</p>
       <ul>
         <li>Pasa el mouse sobre celdas rojas para ver el detalle.</li>
       </ul>`
@@ -121,9 +122,10 @@ const KPI_HELP = {
     title: "Extra / advertencia ≤ 12",
     tone: "warn",
     html: `
-      <p>Solo valores <strong>exactos</strong> sobre la jornada: <strong>10.1</strong> (media hora extra), <strong>10.6</strong> (1 h extra) o <strong>12</strong> (tope).</p>
+      <p>Extras exactos sobre 9.6: <strong>10.1</strong> (+0.5 h), <strong>10.6</strong> (+1 h), <strong>11.1</strong> (+1.5 h). Tope <strong>12</strong>.</p>
       <ul>
-        <li>Cualquier otro número (ej. 11.37) no es aviso: va en <strong>rojo</strong> como ≠ exacto.</li>
+        <li>Horario: entrada <strong>07:30</strong>, almuerzo <strong>12:00–13:00</strong>, salida <strong>18:06</strong> (extras 18:36 / 19:06 / 19:36).</li>
+        <li>Cualquier otro número (ej. 11.37) no es aviso: va en <strong>rojo</strong>.</li>
       </ul>`
   },
   pase: {
@@ -132,7 +134,7 @@ const KPI_HELP = {
     html: `
       <p>Suma de horas <strong>menor a 9.6</strong> en <strong>COSTO DE COSECHA</strong>.</p>
       <ul>
-        <li>Puede indicar salida anticipada: conviene cruzar con <strong>Pases de salida</strong>.</li>
+        <li>Puede indicar salida anticipada: conviene cruzar con el supervisor / control de campo.</li>
         <li>Usa la barra «Posibles salidas» o el filtro Estado horas.</li>
       </ul>`
   }
@@ -189,18 +191,60 @@ function renderKpis(rows) {
   ].join("");
 }
 
+function slimHistoryEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  return {
+    fileName: String(entry.fileName || "").slice(0, 180),
+    sheetName: String(entry.sheetName || "").slice(0, 80),
+    rows: Number(entry.rows) || 0,
+    rojo: Number(entry.rojo) || 0,
+    aviso: Number(entry.aviso) || 0,
+    at: String(entry.at || "").slice(0, 60)
+  };
+}
+
 function readHistory() {
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.map(slimHistoryEntry).filter(Boolean);
   } catch {
     return [];
   }
 }
 
+function persistHistoryList(list) {
+  const payload = JSON.stringify((list || []).slice(0, 30).map(slimHistoryEntry).filter(Boolean));
+  localStorage.setItem(HISTORY_KEY, payload);
+}
+
+/** Guarda meta liviana. Si localStorage está lleno, recorta / limpia sin tumbar el tareo. */
 function writeHistory(entry) {
-  const list = readHistory();
-  list.unshift(entry);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 30)));
+  const slim = slimHistoryEntry(entry);
+  if (!slim) return;
+  let list = [slim, ...readHistory()].slice(0, 30);
+  const attempts = [30, 10, 5, 1];
+  for (const keep of attempts) {
+    try {
+      persistHistoryList(list.slice(0, keep));
+      return;
+    } catch (err) {
+      const quota =
+        err?.name === "QuotaExceededError" ||
+        err?.code === 22 ||
+        /exceeded the quota/i.test(String(err?.message || ""));
+      if (!quota) {
+        console.warn("[historial] no se pudo guardar:", err);
+        return;
+      }
+    }
+  }
+  try {
+    localStorage.removeItem(HISTORY_KEY);
+    persistHistoryList([slim]);
+  } catch (err) {
+    console.warn("[historial] localStorage lleno; se omite el historial.", err);
+  }
 }
 
 const historyPager = {
@@ -436,7 +480,7 @@ function syncFilterTips(filteredCount) {
     [
       "btnFltActividad",
       (f.actividades || []).length
-        ? `Activo: ${(f.actividades || []).length} actividad(es). Cosecha → 06:45/17:21 · otras → 06:30/17:06. ${living}.`
+        ? `Activo: ${(f.actividades || []).length} actividad(es). Cosecha → 07:30/18:06 (+0.5/+1/+1.5 h). ${living}.`
         : `Sin actividades seleccionadas. ${living}.`
     ],
     [
@@ -497,9 +541,7 @@ function renderTareoActFilterList() {
       .map((a) => {
         const safe = escapeActHtml(a);
         const isOn = draftSet.has(a);
-        const horario = isActividadHorarioNuevo(a)
-          ? "LICAPA / III 06:45 · II 06:30"
-          : "06:30 / 17:06";
+        const horario = "07:30→12:00 / 13:00→18:06";
         return `<label class="rt-filter-modal__option${isOn ? " is-checked" : ""}">
         <input type="checkbox" class="rt-filter-modal__check" value="${safe}" ${isOn ? "checked" : ""} />
         <span class="rt-filter-modal__box" aria-hidden="true">
@@ -1060,12 +1102,12 @@ function esFilaTraslado1420(row) {
 
 function isMinutoInicioOficialManana(min) {
   if (min == null || !Number.isFinite(min)) return false;
-  if (min < 6 * 60 || min >= 8 * 60) return false;
+  if (min < 7 * 60 || min >= 8 * 60) return false;
   const slack = 5;
-  return Math.abs(min - (6 * 60 + 30)) <= slack || Math.abs(min - (6 * 60 + 45)) <= slack;
+  return Math.abs(min - (7 * 60 + 30)) <= slack;
 }
 
-/** Inicio oficial: 06:30 o 06:45. 13:00 / 14:20 / 14:40 nunca cuentan como origen. */
+/** Inicio oficial: 07:30. 13:00 / 14:20 / 14:40 nunca cuentan como origen. */
 function isFilaInicioOficialManana(row) {
   const txt = String(row?.horaInicioTexto || "").trim();
   if (/(?:^|\s)(?:1[3-9]|2[0-3]):/.test(txt)) return false;
@@ -1475,8 +1517,8 @@ function formatJornales(n) {
 
 /**
  * COSECHA por módulo.
- * Solo cuenta quien tenga ≥ 9.6 h de COSECHA en el día (jornal mínimo).
- * Con filtro LICAPA: recuento distinto como Excel.
+ * Distinct como tabla dinámica Excel (incluye media jornada).
+ * Con filtro LICAPA: recuento distinto del pivote.
  */
 function buildModulosCosechaReport() {
   const rows = rowsDelTareo();
@@ -1532,10 +1574,6 @@ function buildModulosCosechaReport() {
 
   byWorker.forEach((punches, wKey) => {
     punches.sort((a, b) => a.startMin - b.startMin || 0);
-    const totalHoras = punches.reduce((s, p) => s + (Number(p.horas) || 0), 0);
-    /* Principal: jornal mínimo 9.6. Menos = posible pase, no cuenta en Por módulo. */
-    if (totalHoras + 1e-9 < JORNAL_HORAS) return;
-
     const globalOrigin = punches.find((p) => isMinutoInicioOficialManana(p.startMin)) || punches[0];
     const scoped = fundoNorm
       ? punches.filter((p) => moduloVisibleEnFiltro(p.fundo, fundoNorm))
@@ -1544,7 +1582,7 @@ function buildModulosCosechaReport() {
 
     unicosFundo.add(wKey);
     const last = scoped[scoped.length - 1];
-    /* Sin 06:30/06:45 → primer marcaje (Inicio = Personas). */
+    /* Sin 07:30 → primer marcaje (Inicio = Personas). */
     const originInFundo =
       scoped.find((p) => isMinutoInicioOficialManana(p.startMin)) || scoped[0] || null;
 
@@ -1822,7 +1860,7 @@ function renderModulosCosechaTable() {
   const report = buildModulosCosechaReport();
 
   if (hint) {
-    hint.innerHTML = `Solo ≥ 9.6 h (jornal mínimo) · filtro fundo = distinto Excel · amarillo = llegaron de otro fundo`;
+    hint.innerHTML = `Filtro fundo = recuento distinto como Excel · amarillo = llegaron de otro fundo (ej. León M10→LICAPA)`;
   }
   if (meta) {
     const f = report.fundoFiltro || "todos";
@@ -3253,6 +3291,15 @@ function downloadHallazgosExcel() {
       i,
       i.macroPartida || "COSTO DE COSECHA",
       i.actividad || "(vacía)",
+      "danger"
+    )
+  );
+  (f.equipoIncompleto || []).forEach((i) =>
+    add(
+      "Equipo incompleto",
+      { ...i, trabajador: i.supervisor, documento: "" },
+      i.detalle || `Falta ${(i.faltan || []).join(" y ")}`,
+      `${i.fecha || ""} ${i.fundo || ""}`.trim(),
       "danger"
     )
   );

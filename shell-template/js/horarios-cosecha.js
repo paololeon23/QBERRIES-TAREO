@@ -1,38 +1,32 @@
-/** Horarios COSTO DE COSECHA por actividad (nuevo vs legado). */
+/** Horarios COSTO DE COSECHA por actividad. */
 
-import { HOUR_STEPS } from "./excel-parser.js?v=20261006var1";
+import { HOUR_STEPS } from "./excel-parser.js?v=20261206h730";
 
-const HORARIOS_LEGADO = {
-  firstStartMin: 6 * 60 + 30,
-  firstStartLabel: "06:30",
+/**
+ * Jornada actual (todos los fundos):
+ * 07:30→12:00 / 13:00→18:06
+ * Extras de salida: +0.5h / +1h / +1.5h → 18:36 / 19:06 / 19:36
+ */
+const HORARIOS_ACTUAL = {
+  firstStartMin: 7 * 60 + 30,
+  firstStartLabel: "07:30",
   firstEndMin: 12 * 60,
   firstEndLabel: "12:00",
   secondStartMin: 13 * 60,
   secondStartLabel: "13:00",
-  secondEndMin: 17 * 60 + 6,
-  secondEndLabel: "17:06",
-  directEndMin: 16 * 60 + 6,
-  directEndLabel: "16:06",
+  secondEndMin: 18 * 60 + 6,
+  secondEndLabel: "18:06",
+  /** Fin directo sin almuerzo (07:30 + 9.6 h). */
+  directEndMin: 17 * 60 + 6,
+  directEndLabel: "17:06",
   fullDayHours: 9.6,
-  restGapMin: 60
+  restGapMin: 60,
+  /** Salidas de 2.º corte aceptadas (base + extras). */
+  secondEndExtraMins: [18 * 60 + 6, 18 * 60 + 36, 19 * 60 + 6, 19 * 60 + 36],
+  secondEndExtraLabels: ["18:06", "18:36", "19:06", "19:36"]
 };
 
-const HORARIOS_NUEVO = {
-  firstStartMin: 6 * 60 + 45,
-  firstStartLabel: "06:45",
-  firstEndMin: 12 * 60,
-  firstEndLabel: "12:00",
-  secondStartMin: 13 * 60,
-  secondStartLabel: "13:00",
-  secondEndMin: 17 * 60 + 21,
-  secondEndLabel: "17:21",
-  directEndMin: 16 * 60 + 21,
-  directEndLabel: "16:21",
-  fullDayHours: 9.6,
-  restGapMin: 60
-};
-
-/** Actividades con horario nuevo (06:45–12:00 / 13:00–17:21). Preseleccionadas al cargar. */
+/** Actividades con horario de cosecha. Preseleccionadas al cargar. */
 export const ACTIVIDADES_HORARIO_NUEVO = [
   "CALIDAD",
   "COSECHA",
@@ -69,12 +63,11 @@ const NUEVO_SET = new Set(
   ACTIVIDADES_HORARIO_NUEVO.map((a) => aliasActividadHorario(normActividadHorario(a)))
 );
 
-/** True si la actividad usa 06:45 / 17:21. */
+/** True si la actividad usa el horario de cosecha. */
 export function isActividadHorarioNuevo(actividad) {
   const key = aliasActividadHorario(normActividadHorario(actividad));
   if (!key) return false;
   if (NUEVO_SET.has(key)) return true;
-  /* CALIDAD: aceptar variantes del Excel */
   if (key === "CALIDAD" || (key.includes("CALIDAD") && !key.includes("SUPERVISOR"))) {
     return NUEVO_SET.has("CALIDAD");
   }
@@ -107,26 +100,18 @@ export function normFundoHorario(fundo) {
   return "LICAPA";
 }
 
-/** LICAPA I y LICAPA III: 06:45 / 17:21. Solo LICAPA II queda en 06:30 / 17:06. */
-export function fundoUsaHorarioNuevo(fundo) {
-  return normFundoHorario(fundo) !== "LICAPA II";
+/** Todos los fundos usan el mismo horario 07:30 / 18:06. */
+export function fundoUsaHorarioNuevo(_fundo) {
+  return true;
 }
 
-/** Compat: fundo LICAPA / III o actividad del set nuevo. */
-export function usesHorarioLicapaNuevo(fundoOrActividad) {
-  const raw = String(fundoOrActividad || "").trim();
-  if (!raw) return true;
-  if (/^LICAPA(\s+II|\s+III)?$/i.test(raw)) {
-    return fundoUsaHorarioNuevo(raw);
-  }
-  return isActividadHorarioNuevo(raw);
+/** Compat: siempre horario actual. */
+export function usesHorarioLicapaNuevo(_fundoOrActividad) {
+  return true;
 }
 
 /**
- * Horario nuevo (06:45 / 17:21) si:
- * - actividad está en el set preseleccionado (cosecha, etc.)
- * - Y el fundo es LICAPA o LICAPA III
- * Solo LICAPA II (u otras actividades) → 06:30 / 17:06
+ * Horario único: 07:30→12:00 / 13:00→18:06 (+ extras de salida).
  */
 export function getHorariosCosecha(fundoOrOpts, actividadArg) {
   let fundo = fundoOrOpts;
@@ -135,17 +120,13 @@ export function getHorariosCosecha(fundoOrOpts, actividadArg) {
     fundo = fundoOrOpts.fundo;
     actividad = fundoOrOpts.actividad ?? actividadArg;
   }
-
-  const actEnSetNuevo =
-    actividad != null && String(actividad).trim() !== ""
-      ? isActividadHorarioNuevo(actividad)
-      : true; /* sin actividad: decide solo el fundo */
-
-  const useNuevo = fundoUsaHorarioNuevo(fundo) && actEnSetNuevo;
-  const base = useNuevo ? HORARIOS_NUEVO : HORARIOS_LEGADO;
+  void fundo;
+  void actividad;
+  const base = HORARIOS_ACTUAL;
   return {
     ...base,
-    directEndMins: buildDirectEndMins(base.firstStartMin)
+    directEndMins: buildDirectEndMins(base.firstStartMin),
+    secondEndMins: new Set(base.secondEndExtraMins)
   };
 }
 
@@ -162,7 +143,7 @@ export function horarioTardeLabel(fundo, actividad) {
 
 export function horarioResumenHint(fundo, actividad) {
   if (fundo || actividad) {
-    return `${horarioMananaLabel(fundo, actividad)} / ${horarioTardeLabel(fundo, actividad)}`;
+    return `${horarioMananaLabel(fundo, actividad)} / ${horarioTardeLabel(fundo, actividad)} (+0.5 / +1 / +1.5 h)`;
   }
-  return "LICAPA / LICAPA III + actividades cosecha: 06:45→12:00 / 13:00→17:21 · LICAPA II u otras: 06:30→12:00 / 13:00→17:06";
+  return "Entrada 07:30 → almuerzo 12:00–13:00 → salida 18:06 (extras 18:36 / 19:06 / 19:36)";
 }

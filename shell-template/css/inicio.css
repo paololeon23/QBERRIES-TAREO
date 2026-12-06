@@ -16,30 +16,32 @@
 }
 
 .inicio-hero__eyebrow {
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.3rem;
   font-family: var(--font-family-display);
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--letter-spacing-label);
   text-transform: uppercase;
-  color: var(--color-brand-primary);
+  color: var(--color-text-brand);
 }
 
 .inicio-hero__title {
   margin: 0;
   font-family: var(--font-family-display);
-  font-size: clamp(1.35rem, 2vw, 1.75rem);
-  font-weight: 700;
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: 800;
   color: var(--color-text-primary);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--letter-spacing-display);
+  line-height: var(--line-height-tight);
 }
 
 .inicio-hero__sub {
-  margin: 0.35rem 0 0;
-  max-width: none;
+  margin: 0.45rem 0 0;
+  max-width: 40rem;
   font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
   color: var(--color-text-secondary);
-  white-space: nowrap;
+  letter-spacing: 0.01em;
 }
 
 .inicio-kpis {
@@ -58,18 +60,20 @@
 
 .inicio-kpi__label {
   display: block;
-  margin-bottom: 0.25rem;
-  font-size: 0.7rem;
+  margin-bottom: 0.3rem;
+  font-family: var(--font-family-display);
+  font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--letter-spacing-label);
   text-transform: uppercase;
   color: var(--color-text-tertiary);
 }
 
 .inicio-kpi__value {
   font-family: var(--font-family-display);
-  font-size: 1.55rem;
+  font-size: 1.65rem;
   font-weight: 800;
+  letter-spacing: var(--letter-spacing-tight);
   color: var(--color-text-primary);
   line-height: 1;
 }
