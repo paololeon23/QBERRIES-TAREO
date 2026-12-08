@@ -111,7 +111,7 @@ export function usesHorarioLicapaNuevo(_fundoOrActividad) {
 }
 
 /**
- * Horario único: 07:30→12:00 / 13:00→18:06 (+ extras de salida).
+ * Horario único (incluye ESTIBA KIA): 07:30→12:00 / 13:00→18:06 (+ extras).
  */
 export function getHorariosCosecha(fundoOrOpts, actividadArg) {
   let fundo = fundoOrOpts;

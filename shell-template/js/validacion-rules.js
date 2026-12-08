@@ -9,7 +9,7 @@ import {
   isActividadSupervisorCosechaKpi,
   normNombreKpi
 } from "./validacion-kpi.js?v=20261206sup1";
-import { getHorariosCosecha, isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261206h730";
+import { getHorariosCosecha, isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261207estiba0730";
 
 /**
  * Horarios COSTO DE COSECHA (ver horarios-cosecha.js):

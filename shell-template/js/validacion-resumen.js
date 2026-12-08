@@ -5,7 +5,7 @@ import {
   getHorariosCosecha,
   horarioMananaLabel,
   horarioTardeLabel
-} from "./horarios-cosecha.js?v=20261206h730";
+} from "./horarios-cosecha.js?v=20261207estiba0730";
 import {
   countCosechaCosto,
   countAuxiliarCalidad,

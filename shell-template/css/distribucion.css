@@ -1,0 +1,573 @@
+/* Distribución — pivot personas únicas (misma data que Tareo) */
+
+.dist-module .pases-header__sub strong {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.dist-source {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.65rem;
+  border: 1px solid #cfe5d7;
+  background: #eef8f1;
+}
+
+.dist-source.is-empty {
+  border-color: #f0d4a8;
+  background: #fff8ec;
+}
+
+.dist-source__tag {
+  flex-shrink: 0;
+  font-family: var(--font-family-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #145a34;
+  background: #d8f0e1;
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.35rem;
+}
+
+.dist-source.is-empty .dist-source__tag {
+  color: #8a5a12;
+  background: #fde9c8;
+}
+
+.dist-source__text {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #234433;
+  min-width: 0;
+}
+
+.dist-source__text a {
+  color: #145a34;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dist-table-shell {
+  min-height: 18rem;
+}
+
+.dist-table-wrap {
+  max-height: min(58vh, 32rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dist-table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+  border: 1.5px solid #145a34;
+}
+
+.dist-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  font-family: var(--font-family-display);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #ffffff;
+  background: #145a34;
+  border: 1px solid #0f4528;
+  vertical-align: middle;
+  padding: 0.4rem 0.35rem;
+  box-shadow: none;
+}
+
+.dist-table thead th.dist-table__num {
+  text-align: center;
+}
+
+.dist-table tbody td {
+  font-size: 0.78rem;
+  vertical-align: middle;
+  text-align: center;
+  color: var(--color-text-primary);
+  padding: 0.32rem 0.35rem;
+  border: 1px solid #c8ddd0;
+  background: #fff;
+}
+
+.dist-table tbody tr:nth-child(even) td {
+  background: #f8fbf9;
+}
+
+.dist-table__sup {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  font-family: var(--font-family-display);
+  font-weight: 700;
+  font-size: 0.76rem;
+  letter-spacing: -0.01em;
+  color: #123322;
+  background: #f3f8f5;
+  border-right: 1px solid #d7e6dc;
+  width: 22%;
+  min-width: 11rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.dist-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #145a34;
+  width: 22%;
+  min-width: 11rem;
+  text-align: center;
+}
+
+.dist-table thead th:nth-child(2),
+.dist-table__act {
+  width: 18%;
+  min-width: 10rem;
+  text-align: center;
+}
+
+.dist-table__num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  width: 8%;
+}
+
+.dist-table__num strong {
+  display: inline-block;
+  font-family: var(--font-family-display);
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: #145a34;
+  text-align: center;
+}
+
+.dist-table__bad strong {
+  color: #c0392b;
+}
+
+.dist-table__center {
+  text-align: center;
+  width: 9%;
+}
+
+.dist-table__sub {
+  display: block;
+  margin-top: 0.08rem;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+
+.dist-table__muted {
+  display: block;
+  width: 100%;
+  text-align: center;
+  color: #9aa8a0;
+  font-weight: 600;
+}
+
+.dist-table__status {
+  display: inline-block;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.3rem;
+  font-family: var(--font-family-display);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.dist-table__status--ok {
+  background: #e6f7ee;
+  color: #145a34;
+}
+
+.dist-table__status--no {
+  background: #fdecea;
+  color: #922b21;
+}
+
+.dist-table__status--warn {
+  background: #fff4e5;
+  color: #8a5a12;
+}
+
+.dist-table__status--extra {
+  background: #fff3cd;
+  color: #8a6d00;
+  border: 1px solid #e6c86a;
+}
+
+.dist-table__fundo,
+.dist-table__fundo-h {
+  text-align: center;
+  vertical-align: middle;
+  width: 5.2rem !important;
+  max-width: 5.2rem !important;
+  padding: 0.28rem 0.2rem !important;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.dist-table__cumplio,
+.dist-table__cumplio-h {
+  text-align: center;
+  vertical-align: middle;
+  width: 58% !important;
+  min-width: 28rem;
+  padding: 0.28rem 0.35rem !important;
+}
+
+.dist-mini-box {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 2px solid #145a34;
+  border-radius: 0.3rem;
+  background: #fff;
+  overflow: hidden;
+}
+
+.dist-mini {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  background: #fff;
+}
+
+.dist-mini th,
+.dist-mini td {
+  padding: 0.28rem 0.4rem !important;
+  border: 1px solid #9fbfab !important;
+  text-align: center;
+  vertical-align: middle;
+  background: #fff !important;
+  color: #234433 !important;
+  font-size: 0.72rem !important;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  z-index: auto !important;
+  box-shadow: none !important;
+}
+
+.dist-mini thead th,
+.dist-mini thead th.dist-mini__persona,
+.dist-mini thead th.dist-mini__horario,
+.dist-mini thead th.dist-mini__horas,
+.dist-mini thead th.dist-mini__estado,
+.dist-mini thead th.dist-mini__extras {
+  background: #d8eee1 !important;
+  color: #145a34 !important;
+  font-family: var(--font-family-display);
+  font-size: 0.62rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.24rem 0.35rem !important;
+  white-space: nowrap;
+}
+
+.dist-mini__persona {
+  width: 58% !important;
+  min-width: 20rem;
+  text-align: left !important;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 0.55rem !important;
+  padding-right: 0.45rem !important;
+}
+
+.dist-mini thead th.dist-mini__persona {
+  padding-left: 0.55rem !important;
+}
+
+.dist-mini__horario {
+  width: 13% !important;
+  white-space: nowrap !important;
+}
+
+.dist-mini__horas {
+  width: 8% !important;
+  white-space: nowrap !important;
+}
+
+.dist-mini__estado {
+  width: 13% !important;
+  white-space: nowrap !important;
+}
+
+.dist-mini__extras {
+  width: 8% !important;
+  white-space: nowrap !important;
+}
+
+.dist-mini__estado .dist-table__status {
+  font-size: 0.58rem;
+  padding: 0.12rem 0.32rem;
+}
+
+.dist-mini td strong {
+  color: #145a34;
+  font-weight: 800;
+}
+
+.dist-table__extras,
+.dist-table__extras-h {
+  text-align: center;
+  width: 3.6rem !important;
+  max-width: 3.6rem !important;
+  vertical-align: middle;
+  padding: 0.2rem 0.15rem !important;
+}
+
+.dist-table__names {
+  display: block;
+  width: 100%;
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: #2f4137;
+  line-height: 1.2;
+  text-align: center;
+  word-break: break-word;
+}
+
+.dist-table--otras {
+  min-width: 1320px;
+}
+
+.dist-table--otras thead th:first-child,
+.dist-table--otras .dist-table__sup {
+  width: 11% !important;
+  min-width: 7rem;
+  max-width: 10rem;
+}
+
+.dist-table--otras thead th:nth-child(2) {
+  width: 10% !important;
+  min-width: 6rem;
+  color: #ffffff !important;
+}
+
+.dist-table--otras .dist-table__act {
+  width: 10% !important;
+  min-width: 6rem;
+  max-width: 9.5rem;
+  font-weight: 600;
+  color: #1a2e22;
+  text-align: center;
+}
+
+.dist-table--otras thead th.dist-table__fundo-h,
+.dist-table--otras .dist-table__fundo {
+  width: 4.8rem !important;
+  max-width: 4.8rem !important;
+}
+
+.dist-table--otras thead th.dist-table__num,
+.dist-table--otras .dist-table__num {
+  width: 5.2rem !important;
+  max-width: 5.2rem !important;
+  min-width: 5.2rem;
+  padding: 0.28rem 0.35rem !important;
+}
+
+.dist-table--otras thead th.dist-table__cumplio-h,
+.dist-table--otras .dist-table__cumplio {
+  width: 74% !important;
+  min-width: 44rem;
+}
+
+.dist-table--otras .dist-table__num strong {
+  font-size: 0.9rem;
+}
+
+#distKpiHorarioCard.is-alert {
+  border-color: rgba(231, 76, 60, 0.35);
+  background: linear-gradient(145deg, rgba(231, 76, 60, 0.1), #fff);
+}
+
+#distKpiHorarioCard.is-alert .pases-kpi__value {
+  color: #c0392b;
+}
+
+.dist-aviso {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(231, 76, 60, 0.28);
+  background:
+    linear-gradient(145deg, rgba(231, 76, 60, 0.08) 0%, rgba(255, 255, 255, 0.96) 42%),
+    #fff;
+}
+
+.dist-aviso__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.dist-aviso__eyebrow {
+  margin: 0 0 0.2rem;
+  font-family: var(--font-family-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c0392b;
+}
+
+.dist-aviso__title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #7a1f1a;
+}
+
+.dist-aviso__sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #5c403c;
+}
+
+.dist-aviso__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.dist-aviso__count {
+  flex-shrink: 0;
+  min-width: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background: #c0392b;
+  color: #fff;
+  font-family: var(--font-family-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.dist-aviso__shot {
+  border: 1px solid #c0392b;
+  background: #fff;
+  color: #922b21;
+  font-family: var(--font-family-display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.dist-aviso__shot:hover {
+  background: #fdecea;
+}
+
+.dist-aviso__shot:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dist-shot-ok {
+  border-color: #145a34 !important;
+  color: #145a34 !important;
+}
+
+.dist-shot-ok:hover {
+  background: #eef8f1 !important;
+}
+
+.dist-shot-bad {
+  border-color: #c0392b !important;
+  color: #922b21 !important;
+}
+
+.dist-shot-bad:hover {
+  background: #fdecea !important;
+}
+
+.dist-aviso__table-wrap {
+  overflow: auto;
+  max-height: 16rem;
+  border-radius: 0.55rem;
+  border: 1px solid #f0d5d2;
+  background: #fff;
+}
+
+.dist-aviso__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fdecea;
+  color: #7a1f1a;
+  font-size: 0.68rem;
+}
+
+.dist-aviso__puso {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 700;
+  color: #922b21;
+}
+
+.dist-aviso__motivo {
+  font-size: 0.78rem;
+  color: #5c403c;
+  max-width: 22rem;
+}
+
+.dist-aviso__ok {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1b6b3a;
+  background: #eef8f1;
+}
+
+.dist-table tbody tr:hover td {
+  background: #eef8f2;
+}
+
+.dist-table tbody tr:hover .dist-table__sup {
+  background: #e2f3e9;
+}

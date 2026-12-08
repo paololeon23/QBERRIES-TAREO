@@ -42,7 +42,7 @@ import {
   esFilaSupervisorTitular,
   collectCosechadoresUnicosKeys
 } from "./validacion-resumen.js?v=20261206sup1";
-import { isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261206h730";
+import { isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261207estiba0730";
 import { getCurrentRoute } from "./shell.js";
 
 const HISTORY_KEY = "qb-validacion-history";
@@ -2647,6 +2647,30 @@ function exportModulosCosechaExcel() {
   }
 }
 
+function publishTareoData() {
+  window.QBerriesTareo = {
+    getValidated: () => state.validated,
+    getRows: () => state.validated?.rows || [],
+    getFileName: () => state.fileName || "",
+    getFilters: () => {
+      try {
+        return readFilters();
+      } catch {
+        return {};
+      }
+    },
+    hasData: () => Boolean(state.validated?.rows?.length)
+  };
+  window.dispatchEvent(
+    new CustomEvent("qb:tareo-updated", {
+      detail: {
+        rows: state.validated?.rows?.length || 0,
+        fileName: state.fileName || ""
+      }
+    })
+  );
+}
+
 function revalidate() {
   if (!state.parsed) return;
   state.validated = validateDataset(state.parsed);
@@ -2657,6 +2681,7 @@ function revalidate() {
     dupOnly: state.dupFocusMode
   });
   refreshView();
+  publishTareoData();
 }
 
 function motivoErrorPersona(row) {
@@ -3379,6 +3404,7 @@ async function handleFile(file) {
     await loadLotesLicapaCatalog();
     populateFilters(state, { errorOnly: false });
     refreshView();
+    publishTareoData();
 
     writeHistory({
       fileName: file.name,
@@ -3506,6 +3532,7 @@ function bindUi() {
     closeResumenModal();
     $("validacionWorkspace")?.classList.add("is-hidden");
     $("uploadZone")?.classList.remove("is-hidden");
+    publishTareoData();
   });
 
   $("btnVerErrores")?.addEventListener("click", () => enterErrorFocusMode());
@@ -3600,4 +3627,5 @@ bindUpload();
 bindUi();
 loadLotesLicapaCatalog();
 renderHistory();
+publishTareoData();
 if (getCurrentRoute() === "historial") renderHistory();

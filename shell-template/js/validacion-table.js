@@ -13,7 +13,7 @@ import {
   matchActividadHorarioNuevoLabel,
   normActividadHorario,
   actividadHorarioKey
-} from "./horarios-cosecha.js?v=20261206h730";
+} from "./horarios-cosecha.js?v=20261207estiba0730";
 
 const ACT_SIN_ACTIVIDAD = "(Sin actividad)";
 
