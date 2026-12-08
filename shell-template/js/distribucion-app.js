@@ -6,7 +6,12 @@ import {
   isActividadHorarioNuevo,
   horarioResumenHint
 } from "./horarios-cosecha.js?v=20261207estiba0730";
-import { classifyDayHours, matchExactHourStep, HOUR_BASE } from "./excel-parser.js?v=20261208area1";
+import {
+  classifyDayHours,
+  matchExactHourStep,
+  HOUR_BASE,
+  limpiarAreaGrupo
+} from "./excel-parser.js?v=20261208area1";
 import { normNombreKpi } from "./validacion-kpi.js?v=20261206sup1";
 
 const EQUIPO_KEYS = ["COSECHA", "SCANER", "SUPERVISOR DE COSECHA"];
@@ -18,6 +23,7 @@ const MSG_DIRECTO = "RECOMENDABLE HACER CORTE DE ALMUERZO";
 const EXTRA_STEPS = new Set([10.1, 10.6, 11.1, 11.6, 12]);
 
 const ui = {
+  area: null,
   actividad: null,
   fundo: null,
   supervisor: null,
@@ -37,6 +43,7 @@ const ui = {
 };
 
 const local = {
+  area: "",
   actividadMode: "COSECHA",
   fundo: null,
   supervisor: "",
@@ -45,6 +52,12 @@ const local = {
   lastOkHorario: [],
   lastHorarioOffenders: []
 };
+
+function rowArea(row) {
+  if (!row) return "SIN AREA";
+  if (row.area) return String(row.area).trim() || "SIN AREA";
+  return limpiarAreaGrupo(row.codigoGrupo || "");
+}
 
 function $(id) {
   return document.getElementById(id);
@@ -72,6 +85,8 @@ function isOtrasMode() {
 
 /** Otras o una actividad puntual fuera de equipo → pivot 9.6 h + PNG por estado. */
 function usesOtrasPivot() {
+  // Con Área: todas las actividades del área (no hace falta Actividad)
+  if (local.area) return true;
   if (isOtrasMode()) return true;
   const mode = local.actividadMode || "";
   if (!mode || mode === EQUIPO_VALUE) return false;
@@ -80,10 +95,25 @@ function usesOtrasPivot() {
 }
 
 function filterActividadLabel() {
+  // Solo Actividad (nunca mezclar con Área)
   const mode = local.actividadMode || "—";
   if (mode === EQUIPO_VALUE) return "Equipo";
   if (mode === OTRAS_VALUE) return "Otras (sin COSECHA · SCANER · SUP.)";
   return mode;
+}
+
+/** Línea de filtros para UI / PNG: Área y Actividad van separadas (no mezclar). */
+function filterLineLabel({ forShot = false } = {}) {
+  const parts = [];
+  if (local.area) {
+    // Con Área: no mostrar Actividad (el área ya agrupa todo)
+    parts.push(`Área: ${local.area}`);
+  } else if (!forShot || local.actividadMode) {
+    parts.push(`Actividad: ${filterActividadLabel()}`);
+  }
+  parts.push(`Fundo: ${local.fundo || "Todos"}`);
+  parts.push(`Supervisor: ${local.supervisor || "Todos"}`);
+  return parts.join(" · ");
 }
 
 /** Recalcula PNG solo con filas de Actividad + Fundo + Supervisor actuales. */
@@ -98,7 +128,7 @@ function rebuildShotListsFromCurrentFilters() {
     local.lastOffenders = buildHorarioOffenders(rows);
     local.lastOkHorario = buildHorarioOkPeople(rows);
   }
-  local.lastHorarioOffenders = buildHorarioOffenders(rows);
+  local.lastHorarioOffenders = buildPosiblesErrores(rows);
   syncShotButtons();
 }
 
@@ -215,6 +245,7 @@ function matchSupervisor(rowSup, filter) {
 function syncFilterOptions(rows) {
   const acts = new Set();
   const actsOtras = new Set();
+  const areas = new Set();
   const fundos = new Set();
   const supervisores = new Set();
   rows.forEach((r) => {
@@ -224,10 +255,20 @@ function syncFilterOptions(rows) {
       if (r.esCostoCosecha) acts.add(a);
       if (!EQUIPO_SET.has(key)) actsOtras.add(a);
     }
+    const area = rowArea(r);
+    if (area) areas.add(area);
     if (r.fundo) fundos.add(String(r.fundo).trim());
     const sup = String(r.supervisor || "").trim();
     if (sup) supervisores.add(sup);
   });
+
+  if (ui.area) {
+    fillSelect(ui.area, [...areas].sort((a, b) => a.localeCompare(b, "es")), {
+      placeholder: "Todas",
+      selected: local.area || ""
+    });
+    local.area = ui.area.value || "";
+  }
 
   if (ui.actividad) {
     const cur = local.actividadMode;
@@ -279,8 +320,13 @@ function syncFilterOptions(rows) {
 
 function passesDistFilters(row) {
   if (!row) return false;
+  if (local.area && rowArea(row) !== local.area) return false;
   if (!matchFundo(row.fundo, local.fundo)) return false;
   if (!matchSupervisor(row.supervisor, local.supervisor)) return false;
+
+  // Con Área elegida: todos los errores/registros de esa área (Actividad no aplica)
+  if (local.area) return true;
+
   const actKey = actividadHorarioKey(actLabel(row));
   if (!actKey) return false;
 
@@ -299,8 +345,25 @@ function passesDistFilters(row) {
   return Boolean(row.esCostoCosecha);
 }
 
+/** Turno noche: inicio ≥ 17:00 o bloque que cruza medianoche (18:00→…→04:36). */
+function esTurnoNocheRows(rows) {
+  const list = (rows || []).filter((r) => r && r.horaInicioMin != null);
+  if (!list.length) return false;
+  if (list.some((r) => r.turnoNoche)) return true;
+  const firstIni = Math.min(...list.map((r) => Number(r.horaInicioMin)));
+  if (Number.isFinite(firstIni) && firstIni >= 17 * 60) return true;
+  return list.some(
+    (r) =>
+      r.horaFinMin != null &&
+      Number.isFinite(Number(r.horaFinMin)) &&
+      Number(r.horaFinMin) < Number(r.horaInicioMin)
+  );
+}
+
 function rowFailsHorario(row) {
   if (!row) return false;
+  // Turno noche es jornada normal: no marcar por 07:30
+  if (row.turnoNoche || esTurnoNocheRows([row])) return false;
   if ((row.flags || []).includes("horario")) return true;
   if (row.dayFlags?.horaInicio === "rojo" || row.dayFlags?.horaFin === "rojo") return true;
   if (row.dayFlags?.horaInicio === "aviso" || row.dayFlags?.horaFin === "aviso") return true;
@@ -336,8 +399,53 @@ function esTurnoIncompleto(hours, sampleRows) {
   return false;
 }
 
+/**
+ * Observación PNG corta.
+ * Largo:  "Debe iniciar 07:30. Puso: 07:00 → 12:00 (5 h). · Suma 10.1 h (media hora extra · 10.1)."
+ * Corto:  "Debe iniciar 07:30. - (media hora extra · 10.1)."
+ */
+function acortarObservacionPng(raw) {
+  let s = String(raw ?? "").replace(/\s+/g, " ").trim();
+  if (!s) return "—";
+  if (/^OK\b/i.test(s)) return s;
+  if (/turno\s*noche/i.test(s)) return "Turno noche";
+
+  // No mostrar referencia técnica a columna Excel
+  s = s.replace(/\s*\(columna\s*U\)\.?/gi, "");
+  s = s.replace(/SE DETECT[ÓO] UN CRUCE DE HORAS:\s*/gi, "Cruce: ");
+  s = s.replace(/SE DETECT[ÓO] DOBLE TAREO[^:]*:\s*/gi, "Doble tareo ≥9.6: ");
+  s = s.replace(/SE DETECT[ÓO] EXCESO DE HORAS EL MISMO DÍA[^:]*:\s*/gi, "Exceso mismo día: ");
+
+  // Quitar todo el bloque "Puso: …" (horario que ya está en otra columna)
+  s = s.replace(/\s*Puso:\s*[^·]*/gi, "");
+
+  // "Suma 10.1 h (media hora extra · 10.1)." → "(media hora extra · 10.1)"
+  s = s.replace(/Suma\s+[\d.,]+\s*h\s*\(([^)]+)\)\.?/gi, "($1)");
+
+  // Si queda tip de extra suelto sin paréntesis, envolver
+  s = s.replace(
+    /(?:^|[·\-])\s*((?:media hora extra|1\.5 h extra|1 h extra|extra 11\.6|tope 12)[^·]*)/gi,
+    (_, tip) => ` - (${String(tip).trim().replace(/\.$/, "")})`
+  );
+
+  // Separador limpio entre regla y extra
+  s = s
+    .replace(/\s*·\s*/g, " - ")
+    .replace(/\s*-\s*-\s*/g, " - ")
+    .replace(/\.\s*-/g, ". -")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+\./g, ".")
+    .replace(/^[\s\-·]+|[\s\-·]+$/g, "")
+    .trim();
+
+  // Asegurar punto final corto
+  if (s && !/[.)]$/.test(s)) s += ".";
+  return s || "—";
+}
+
 /** Texto corto para Observación (imagen / tabla). */
 function buildObservacionCorta(item, { ok = false } = {}) {
+  if (esTurnoNocheRows(item.sampleRows || [])) return "Turno noche";
   if (ok) return "OK · a tiempo";
   const tips = [...(item.motivos || [])].join(" · ");
   const hours = personDayHours(item.sampleRows || []);
@@ -428,9 +536,13 @@ function buildHorarioPersonMap(rows, { onlyFail = false, onlyOk = false } = {}) 
     if (!passesDistFilters(row)) return;
     // Solo actividades con horario (COSECHA, ESTIBA KIA, SCANER, etc.)
     if (!isActividadHorarioNuevo(row.actividad) && !isActividadHorarioNuevo(actLabel(row))) return;
-    const fails = rowFailsHorario(row);
+    const noche = row.turnoNoche || esTurnoNocheRows([row]);
+    const fails = noche ? false : rowFailsHorario(row);
     if (onlyFail && !fails) return;
     if (onlyOk && fails) return;
+    if (onlyOk && noche) {
+      // Cumplieron: turno noche cuenta como normal
+    }
     const pk = personKey(row);
     if (!pk) return;
     if (!map.has(pk)) {
@@ -439,6 +551,7 @@ function buildHorarioPersonMap(rows, { onlyFail = false, onlyOk = false } = {}) 
         trabajador: String(row.trabajador || "").trim() || "(sin nombre)",
         supervisor: String(row.supervisor || "").trim() || "(sin supervisor)",
         actividad: actLabel(row),
+        area: rowArea(row),
         fundo: String(row.fundo || "").trim() || "—",
         puso: [],
         motivos: new Set(),
@@ -458,6 +571,7 @@ function buildHorarioPersonMap(rows, { onlyFail = false, onlyOk = false } = {}) 
         trabajador: p.trabajador,
         supervisor: p.supervisor,
         actividad: p.actividad,
+        area: p.area,
         fundo: p.fundo,
         puso: [...new Set(p.puso)].join(" · "),
         observacion,
@@ -473,6 +587,103 @@ function buildHorarioOffenders(rows) {
 
 function buildHorarioOkPeople(rows) {
   return buildHorarioPersonMap(rows, { onlyOk: true });
+}
+
+function rowEsPosibleError(row) {
+  if (!row) return false;
+  // Turno noche no es error de horario diurno
+  if (row.turnoNoche || esTurnoNocheRows([row])) {
+    if (row.tipCruce || (row.flags || []).includes("cruce")) return true;
+    if (row.tipCeco || row.tipDocumento || row.tipTrabajador) return true;
+    return false;
+  }
+  if (row.status === "rojo") return true;
+  const flags = row.flags || [];
+  if (flags.includes("rojo") || flags.includes("cruce") || flags.includes("horario")) return true;
+  if (row.tipCruce) return true;
+  if (rowFailsHorario(row)) return true;
+  if (row.dayFlags?.horaInicio === "rojo" || row.dayFlags?.horaFin === "rojo") return true;
+  return false;
+}
+
+function motivoPosibleError(row) {
+  if (row.tipCruce) return row.tipCruce;
+  if (row.tipHoraInicio) return row.tipHoraInicio;
+  if (row.tipHoraFin) return row.tipHoraFin;
+  if (row.tipHoras) return row.tipHoras;
+  if (row.tipDuplicado) return row.tipDuplicado;
+  if (row.tipDocumento) return row.tipDocumento;
+  if (row.tipTrabajador) return row.tipTrabajador;
+  if (row.tipCeco) return row.tipCeco;
+  if (rowFailsHorario(row)) return horarioMotivo(row);
+  return "Posible error de tareo / horario";
+}
+
+/** Posibles errores filtrados por Área · Actividad · Fundo · Supervisor. */
+function buildPosiblesErrores(rows) {
+  const map = new Map();
+  rows.forEach((row) => {
+    if (!passesDistFilters(row)) return;
+    if (!rowEsPosibleError(row)) return;
+    const pk = personKey(row);
+    if (!pk) return;
+    if (!map.has(pk)) {
+      map.set(pk, {
+        documento: String(row.documento || "").trim(),
+        trabajador: String(row.trabajador || "").trim() || "(sin nombre)",
+        supervisor: String(row.supervisor || "").trim() || "(sin supervisor)",
+        actividad: actLabel(row),
+        area: rowArea(row),
+        fundo: String(row.fundo || "").trim() || "—",
+        puso: [],
+        motivos: new Set(),
+        sampleRows: []
+      });
+    }
+    const item = map.get(pk);
+    item.puso.push(horarioPuso(row));
+    item.sampleRows.push(row);
+    item.motivos.add(motivoPosibleError(row));
+    if (row.actividad) item.actividad = actLabel(row);
+    item.area = rowArea(row);
+  });
+  return [...map.values()]
+    .map((p) => {
+      const observacion = [...p.motivos].filter(Boolean).join(" · ") || "Posible error";
+      return {
+        documento: p.documento,
+        trabajador: p.trabajador,
+        supervisor: p.supervisor,
+        actividad: p.actividad,
+        area: p.area,
+        fundo: p.fundo,
+        puso: [...new Set(p.puso)].join(" · "),
+        observacion,
+        motivo: observacion
+      };
+    })
+    .sort(
+      (a, b) =>
+        String(a.area || "").localeCompare(String(b.area || ""), "es") ||
+        sortPeopleByActividad(a, b)
+    );
+}
+
+function syncAvisoHeader() {
+  const sub = $("distAvisoSub");
+  if (!sub) return;
+  // Área y Actividad no se mezclan: con Área solo se muestra Área
+  const line = filterLineLabel()
+    .split(" · ")
+    .map((part) => {
+      const i = part.indexOf(": ");
+      if (i < 0) return escapeHtml(part);
+      const k = part.slice(0, i);
+      const v = part.slice(i + 2);
+      return `${escapeHtml(k)}: <strong>${escapeHtml(v)}</strong>`;
+    })
+    .join(" · ");
+  sub.innerHTML = `Cruce de horas, horario o tareo incompleto. Filtros · ${line}.`;
 }
 
 /** En imagen: misma actividad junta (DESHIERBO…), luego la siguiente — sin entreverar. */
@@ -752,6 +963,7 @@ function syncShotButtons() {
 
 function renderAvisoHorario(offenders) {
   local.lastHorarioOffenders = offenders.slice();
+  syncAvisoHeader();
   const n = offenders.length;
   if (ui.avisoCount) ui.avisoCount.textContent = String(n);
   if (ui.kpiHorario) ui.kpiHorario.textContent = String(n);
@@ -771,10 +983,13 @@ function renderAvisoHorario(offenders) {
       (p) => `<tr>
         <td>${escapeHtml(p.trabajador)}</td>
         <td>${escapeHtml(p.documento || "—")}</td>
+        <td>${escapeHtml(p.area || "—")}</td>
         <td>${escapeHtml(p.supervisor)}</td>
         <td>${escapeHtml(p.actividad)}</td>
         <td class="dist-aviso__puso">${escapeHtml(p.puso)}</td>
-        <td class="dist-aviso__motivo">${escapeHtml(p.observacion || p.motivo)}</td>
+        <td class="dist-aviso__motivo">${escapeHtml(
+          acortarObservacionPng(p.observacion || p.motivo)
+        )}</td>
       </tr>`
     )
     .join("");
@@ -798,8 +1013,8 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
   if (!people.length) {
     window.alert(
       isOk
-        ? `No hay “Cumplieron” con los filtros actuales.\nActividad: ${filterActividadLabel()}\nFundo: ${local.fundo || "Todos"}\nSupervisor: ${local.supervisor || "Todos"}`
-        : `No hay “No a tiempo” con los filtros actuales.\nActividad: ${filterActividadLabel()}\nFundo: ${local.fundo || "Todos"}\nSupervisor: ${local.supervisor || "Todos"}`
+        ? `No hay “Cumplieron” con los filtros actuales.\n${filterLineLabel()}`
+        : `No hay observaciones con los filtros actuales.\n${filterLineLabel()}`
     );
     return;
   }
@@ -816,13 +1031,14 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
         file: otras ? "Cumplieron_96" : "Cumplieron_Horario"
       }
     : {
-        title: otras ? "No cumplieron · 9.6 h" : "No cumplieron a tiempo",
+        // Observación = hallazgos (nunca “no cumplieron a tiempo”)
+        title: "OBSERVACION",
         band: "#fdecea",
         accent: "#c0392b",
         head: "#922b21",
         stripe: "#fff7f6",
         border: "#f0d5d2",
-        file: otras ? "No_cumplieron_96" : "No_a_tiempo"
+        file: local.area ? `Observacion_${local.area}` : otras ? "Observacion_96" : "Observacion"
       };
 
   const scale = 2;
@@ -834,7 +1050,7 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
         { key: "fundo", label: "Fundo", min: 80, max: 100 },
         { key: "trabajador", label: "Persona", min: 200, max: 260 },
         { key: "puso", label: "Horario · Horas", min: 340, max: 540 },
-        { key: "observacion", label: "Observación", min: 170, max: 210, fixed: true }
+        { key: "observacion", label: "Observación", min: 220, max: 320, fixed: true }
       ]
     : [
         { key: "trabajador", label: "Trabajador", min: 190, max: 240 },
@@ -842,7 +1058,7 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
         { key: "supervisor", label: "Supervisor", min: 150, max: 190 },
         { key: "actividad", label: "Actividad", min: 110, max: 150 },
         { key: "puso", label: "Puso", min: 380, max: 580 },
-        { key: "observacion", label: isOk ? "Estado" : "Observación", min: 180, max: 220, fixed: true }
+        { key: "observacion", label: isOk ? "Estado" : "Observación", min: 220, max: 320, fixed: true }
       ];
 
   const canvasProbe = document.createElement("canvas");
@@ -852,19 +1068,26 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
   const fontTitle = `800 22px Inter, Segoe UI, Arial, sans-serif`;
   const fontSub = `600 13px Inter, Segoe UI, Arial, sans-serif`;
 
+  const cellValue = (p, c) => {
+    const raw = String(p[c.key] || p.motivo || "—");
+    // Iniciales solo en Observación del PNG (modo hallazgos), no en Estado OK ni otras cols
+    if (c.key === "observacion" && !isOk) return acortarObservacionPng(raw);
+    return raw;
+  };
+
   const widths = cols.map((c) => {
     if (c.fixed) {
-      let w = Math.max(c.min, measureTextWidth(ctxProbe, c.label, fontHead) + 24);
+      let w = Math.max(c.min, measureTextWidth(ctxProbe, c.label, fontHead) + 16);
       people.forEach((p) => {
-        const val = p[c.key] || p.motivo || "—";
-        w = Math.max(w, measureTextWidth(ctxProbe, val, fontCell) + 24);
+        const val = cellValue(p, c);
+        w = Math.max(w, measureTextWidth(ctxProbe, val, fontCell) + 14);
       });
       return Math.min(c.max || 160, Math.max(c.min, w));
     }
     const cap = c.max || (c.key === "puso" ? 560 : 280);
     let w = Math.max(c.min, measureTextWidth(ctxProbe, c.label, fontHead) + 24);
     people.forEach((p) => {
-      const val = p[c.key] || p.motivo || "—";
+      const val = cellValue(p, c);
       // Puso: no cortar el horario completo
       w = Math.max(w, Math.min(cap, measureTextWidth(ctxProbe, val, fontCell) + 28));
     });
@@ -910,7 +1133,7 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
   ctx.fillText(theme.title, pad, 34);
   ctx.font = fontSub;
   ctx.fillStyle = "#3d4f44";
-  const filtro = `Filtros · Actividad: ${filterActividadLabel()} · Fundo: ${local.fundo || "Todos"} · Supervisor: ${local.supervisor || "Todos"} · ${people.length} personas`;
+  const filtro = `Filtros · ${filterLineLabel({ forShot: true })} · ${people.length} personas`;
   ctx.fillText(filtro, pad, 56);
 
   const badge = String(people.length);
@@ -934,7 +1157,8 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
   ctx.font = fontHead;
   let x = pad;
   cols.forEach((c, i) => {
-    ctx.fillText(c.label.toUpperCase(), x + 10, y + 23);
+    const padX = c.key === "observacion" ? 4 : 10;
+    ctx.fillText(c.label.toUpperCase(), x + padX, y + 23);
     x += widths[i];
   });
   y += headH;
@@ -961,15 +1185,16 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
 
     x = pad;
     cols.forEach((c, i) => {
-      const raw = String(p[c.key] || p.motivo || "—");
-      const maxW = widths[i] - 18;
-      let text = raw;
+      const padX = c.key === "observacion" ? 4 : 10;
+      const maxW = widths[i] - (padX + 6);
+      let text = cellValue(p, c);
       ctx.font = c.key === "puso" ? `800 13px Inter, Segoe UI, Arial, sans-serif` : fontCell;
       while (text.length > 3 && ctx.measureText(text).width > maxW) {
         text = `${text.slice(0, -2)}…`;
       }
       ctx.fillStyle = c.key === "puso" ? theme.accent : "#234433";
-      ctx.fillText(text, x + 10, y + 22);
+      ctx.textAlign = "left";
+      ctx.fillText(text, x + padX, y + 22);
       x += widths[i];
     });
     y += rowH;
@@ -995,7 +1220,7 @@ function exportHorarioShotHd({ mode = "bad", people: peopleArg = null, layoutOtr
 }
 
 function exportAvisoShotHd() {
-  local.lastHorarioOffenders = buildHorarioOffenders(getTareoRows());
+  local.lastHorarioOffenders = buildPosiblesErrores(getTareoRows());
   exportHorarioShotHd({
     mode: "bad",
     people: local.lastHorarioOffenders || [],
@@ -1047,11 +1272,11 @@ function renderTable(pivotRows) {
                   : "dist-table__status dist-table__status--no";
             const extraCell =
               h.extraTxt && h.extraTxt !== "—"
-                ? `<strong>${escapeHtml(h.extraTxt)}</strong>`
+                ? `<strong title="${escapeHtml(h.extraTxt)}">${escapeHtml(h.extraTxt)}</strong>`
                 : `<span class="dist-table__muted">—</span>`;
             return `<tr>
-              <td class="dist-mini__persona">${escapeHtml(h.nombre)}</td>
-              <td class="dist-mini__horario">${escapeHtml(h.clocks)}</td>
+              <td class="dist-mini__persona" title="${escapeHtml(h.nombre)}">${escapeHtml(h.nombre)}</td>
+              <td class="dist-mini__horario" title="${escapeHtml(h.clocks)}">${escapeHtml(h.clocks)}</td>
               <td class="dist-mini__horas"><strong>${escapeHtml(h.hoursTxt)}</strong></td>
               <td class="dist-mini__estado"><span class="${stClass}">${escapeHtml(h.estado)}</span></td>
               <td class="dist-mini__extras">${extraCell}</td>
@@ -1061,6 +1286,13 @@ function renderTable(pivotRows) {
         const horasMini = horasRows
           ? `<div class="dist-mini-box">
               <table class="dist-mini">
+                <colgroup>
+                  <col class="dist-mini-col dist-mini-col--persona" />
+                  <col class="dist-mini-col dist-mini-col--horario" />
+                  <col class="dist-mini-col dist-mini-col--horas" />
+                  <col class="dist-mini-col dist-mini-col--estado" />
+                  <col class="dist-mini-col dist-mini-col--extras" />
+                </colgroup>
                 <thead><tr>
                   <th class="dist-mini__persona">Persona</th>
                   <th class="dist-mini__horario">Horario</th>
@@ -1120,14 +1352,21 @@ function refresh({ fromRoute = false } = {}) {
   if (fromRoute) syncFromTareoFilters({ force: true });
   const rows = getTareoRows();
   syncFilterOptions(rows);
+  if (ui.area && local.area != null) ui.area.value = local.area;
+  if (ui.actividad) {
+    ui.actividad.disabled = Boolean(local.area);
+    ui.actividad.title = local.area
+      ? "Con Área seleccionada se muestran todas las actividades"
+      : "";
+  }
   if (ui.fundo && local.fundo != null) ui.fundo.value = local.fundo;
   if (ui.supervisor && local.supervisor != null) ui.supervisor.value = local.supervisor;
   syncVistaButtons();
 
   const pivot = usesOtrasPivot() ? buildPivotOtras(rows) : buildPivotEquipo(rows);
-  const offenders = buildHorarioOffenders(rows);
+  const offenders = buildPosiblesErrores(rows);
 
-  // PNG Cumplieron / No a tiempo = solo lo filtrado (Actividad · Fundo · Supervisor)
+  // PNG Cumplieron / No a tiempo = solo lo filtrado (Área · Actividad · Fundo · Supervisor)
   rebuildShotListsFromCurrentFilters();
 
   renderTable(pivot);
@@ -1142,10 +1381,9 @@ function refresh({ fromRoute = false } = {}) {
       ui.meta.textContent =
         "Distribución lee el mismo Excel de Tareo. Ve a Campo → Tareo, súbelo y vuelve aquí.";
     } else {
-      const act = filterActividadLabel();
       const shotN = (local.lastOffenders || []).length;
       const shotOkN = (local.lastOkHorario || []).length;
-      ui.meta.textContent = `Filtros activos · ${pivot.length} grupos · Actividad: ${act} · Fundo: ${local.fundo || "Todos"} · Supervisor: ${local.supervisor || "Todos"} · PNG Cumplieron: ${shotOkN} · No a tiempo: ${shotN} · check horario: ${offenders.length}.`;
+      ui.meta.textContent = `Filtros activos · ${pivot.length} grupos · ${filterLineLabel()} · PNG Cumplieron: ${shotOkN} · Observación: ${shotN} · posibles errores: ${offenders.length}.`;
     }
   }
 
@@ -1192,6 +1430,7 @@ function setMode(mode) {
 }
 
 function bindUi() {
+  ui.area = $("fltDistArea");
   ui.actividad = $("fltDistActividad");
   ui.fundo = $("fltDistFundo");
   ui.supervisor = $("fltDistSupervisor");
@@ -1208,6 +1447,17 @@ function bindUi() {
   ui.avisoCount = $("distAvisoCount");
   ui.avisoOk = $("distAvisoOk");
 
+  ui.area?.addEventListener("change", () => {
+    local.area = ui.area.value || "";
+    // Con Área: Actividad no es necesaria (se ven todos los errores del área)
+    if (ui.actividad) {
+      ui.actividad.disabled = Boolean(local.area);
+      ui.actividad.title = local.area
+        ? "Con Área seleccionada se muestran todas las actividades"
+        : "";
+    }
+    refresh();
+  });
   ui.actividad?.addEventListener("change", () => {
     local.actividadMode = ui.actividad.value || "COSECHA";
     refresh();

@@ -6,7 +6,8 @@ const ROUTE_TITLES = {
   distribucion: "Distribución",
   historial: "Historial",
   recomendaciones: "Recomendaciones",
-  produccion: "Area tareos",
+  produccion: "Verificación",
+  verificacion: "Verificación",
   "reporte-trabajadores": "Reporte de Trabajadores",
   "trabajadores-jarras": "Trabajadores Jarras",
   "unificacion-jarras": "Unificación de jarras"
@@ -20,7 +21,8 @@ const ROUTE_VIEW = {
   distribucion: "distribucion",
   historial: "historial",
   recomendaciones: "recomendaciones",
-  produccion: "produccion",
+  produccion: "verificacion",
+  verificacion: "verificacion",
   "reporte-trabajadores": "reporte-trabajadores",
   "trabajadores-jarras": "trabajadores-jarras",
   "unificacion-jarras": "unificacion-jarras"
@@ -31,6 +33,7 @@ function normalizeHash(hash) {
   let key = value.split("/")[0] || "inicio";
   if (key === "" || key === "/") key = "inicio";
   if (key === "validacion" || key === "por-hora") key = "tareo";
+  if (key === "produccion") key = "verificacion";
   return ROUTE_TITLES[key] ? key : "inicio";
 }
 
@@ -69,7 +72,7 @@ export function applyRoute(routeKey) {
 }
 
 function ensureProduccionNav() {
-  if (document.querySelector('.sidebar-nav-link[data-route="produccion"]')) return;
+  if (document.querySelector('.sidebar-nav-link[data-route="verificacion"]')) return;
   const tareo = document.querySelector('.sidebar-nav-link[data-route="tareo"]');
   const panel =
     tareo?.closest(".sidebar-panel__links") ||
@@ -79,14 +82,14 @@ function ensureProduccionNav() {
   if (!panel) return;
   const link = document.createElement("a");
   link.className = "sidebar-nav-link";
-  link.href = "#/produccion";
-  link.dataset.route = "produccion";
-  link.dataset.sidebarTooltip = "Area tareos";
+  link.href = "#/verificacion";
+  link.dataset.route = "verificacion";
+  link.dataset.sidebarTooltip = "Verificación";
   link.innerHTML = `
     <span class="sidebar-nav-link__icon" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14v4"/><path d="M12 10v8"/><path d="M17 6v12"/></svg>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <span class="sidebar-nav-link__text">Area tareos</span>`;
+    <span class="sidebar-nav-link__text">Verificación</span>`;
   if (tareo?.nextSibling) panel.insertBefore(link, tareo.nextSibling);
   else panel.appendChild(link);
 }

@@ -37,6 +37,41 @@ function horarioPuesto(row) {
   return `${ini} → ${fin}${horas}`;
 }
 
+/** Turno noche: inicia ≥ 17:00 o algún bloque cruza medianoche (ej. 23:00→04:36). */
+function esTurnoNocheRows(rows) {
+  const list = (rows || []).filter((r) => r && r.horaInicioMin != null);
+  if (!list.length) return false;
+  const firstIni = Math.min(...list.map((r) => Number(r.horaInicioMin)));
+  if (Number.isFinite(firstIni) && firstIni >= 17 * 60) return true;
+  return list.some(
+    (r) =>
+      r.horaFinMin != null &&
+      Number.isFinite(Number(r.horaFinMin)) &&
+      Number(r.horaFinMin) < Number(r.horaInicioMin)
+  );
+}
+
+/** Fecha texto DD/MM/YYYY → serial Excel (día). */
+function fechaTextoToSerial(fecha) {
+  const m = String(fecha || "")
+    .trim()
+    .match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (!m) return null;
+  let y = Number(m[3]);
+  if (y < 100) y += 2000;
+  const utc = Date.UTC(y, Number(m[2]) - 1, Number(m[1]));
+  const epoch = Date.UTC(1899, 11, 30);
+  const serial = Math.floor((utc - epoch) / 86400000);
+  return Number.isFinite(serial) ? serial : null;
+}
+
+function resolveDaySerial(row) {
+  if (row?.fechaSerial != null && Number.isFinite(Number(row.fechaSerial))) {
+    return Math.floor(Number(row.fechaSerial));
+  }
+  return fechaTextoToSerial(row?.fecha);
+}
+
 function normalizeText(value) {
   return String(value ?? "")
     .normalize("NFD")
@@ -101,6 +136,7 @@ export function validateDataset(parsed) {
     cesados: [],
     minoritaria: [],
     horario: [],
+    cruceHoras: [],
     cecoVacio: [],
     documentoVacio: [],
     trabajadorVacio: [],
@@ -308,6 +344,8 @@ export function validateDataset(parsed) {
       softProblems.push(msg.replace(/^Aviso:\s*/i, ""));
     };
 
+    const turnoNoche = esTurnoNocheRows(uniqueStarts);
+
     // Datos básicos en todos los turnos
     ordered.forEach((row) => {
       const ini = row.horaInicioMin;
@@ -320,12 +358,26 @@ export function validateDataset(parsed) {
         markFin(row, "Falta hora de fin.");
         return;
       }
+      // Cruce de medianoche en turno noche (23:00→04:36) es válido
       if (fin <= ini) {
+        if (turnoNoche || (ini >= 12 * 60 && fin < ini)) {
+          row.turnoNoche = true;
+          return;
+        }
         markFin(row, `Fin inválido. Puso: ${horarioPuesto(row)}.`);
       }
     });
 
-    if (first && first.horaInicioMin != null && first.horaFinMin != null) {
+    // Turno noche: no exigir jornada diurna 07:30→18:06
+    if (turnoNoche) {
+      ordered.forEach((row) => {
+        row.turnoNoche = true;
+        if (row.dayFlags?.horaInicio === "ok" && row.dayFlags?.horaFin === "ok") {
+          row.tipHoraInicio = row.tipHoraInicio || "";
+          row.tipHoraFin = row.tipHoraFin || "";
+        }
+      });
+    } else if (first && first.horaInicioMin != null && first.horaFinMin != null) {
       if (first.horaInicioMin !== hz.firstStartMin) {
         ordered.filter((r) => sameTurn(r, first)).forEach((r) => {
           markIni(r, `Debe iniciar ${hz.firstStartLabel}. Puso: ${horarioPuesto(r)}.`);
@@ -424,6 +476,137 @@ export function validateDataset(parsed) {
     }
   });
 
+  // Cruce / doble tareo: mismo DNI, línea de tiempo absoluta (inicio del turno).
+  // Cubre planillas distintas, macros distintas y turnos que cruzan medianoche.
+  const byPersonCruce = new Map();
+  rows.forEach((row) => {
+    const dni = String(row.documento || "").trim();
+    if (!dni) return;
+    if (row.horaInicioMin == null || row.horaFinMin == null) return;
+    if (!byPersonCruce.has(dni)) byPersonCruce.set(dni, []);
+    byPersonCruce.get(dni).push(row);
+  });
+
+  const markCruceRows = (list, msg, bloqueA, bloqueB) => {
+    list.forEach((row) => {
+      if (!row.flags.includes("rojo")) row.flags.push("rojo");
+      if (!row.flags.includes("cruce")) row.flags.push("cruce");
+      if (!row.flags.includes("horario")) row.flags.push("horario");
+      row.dayFlags = row.dayFlags || {};
+      row.dayFlags.horaInicio = "rojo";
+      row.tipCruce = msg;
+      const tip = String(row.tipHoraInicio || "");
+      if (!tip || !/(CRUCE|DOBLE TAREO|EXCESO DE HORAS)/i.test(tip)) {
+        row.tipHoraInicio = msg;
+      }
+      // Forzar status aquí por si más adelante no se reasigna
+      row.status = "rojo";
+    });
+    const sample = list[0];
+    findings.cruceHoras.push({
+      documento: sample?.documento,
+      trabajador: sample?.trabajador,
+      supervisor: sample?.supervisor,
+      fecha: sample?.fecha || "",
+      detalle: msg,
+      bloqueA,
+      bloqueB,
+      rowIndex: sample?.rowIndex
+    });
+    findings.horario.push({
+      documento: sample?.documento,
+      trabajador: sample?.trabajador,
+      supervisor: sample?.supervisor,
+      fecha: sample?.fecha || "",
+      detalle: msg,
+      inicios: list.map((r) => r.horaInicioTexto || "").filter(Boolean).join(" / "),
+      fines: list.map((r) => r.horaFinTexto || "").filter(Boolean).join(" / "),
+      rowIndex: sample?.rowIndex
+    });
+  };
+
+  byPersonCruce.forEach((group) => {
+    const intervals = [];
+    const seenSeg = new Set();
+    group.forEach((row) => {
+      let ini = Number(row.horaInicioMin);
+      let fin = Number(row.horaFinMin);
+      if (!Number.isFinite(ini) || !Number.isFinite(fin)) return;
+      if (fin <= ini) fin += 24 * 60;
+      const day = resolveDaySerial(row);
+      if (day == null) return;
+      const dayKey = `s${day}`;
+      const pago = Number(row.horasTurno ?? row.horas ?? 0);
+      const durH =
+        Number.isFinite(pago) && pago > 0
+          ? Math.round(pago * 100) / 100
+          : Math.round(((fin - ini) / 60) * 100) / 100;
+      const segKey = `${dayKey}|${ini}|${fin}|${normalizeText(row.actividad)}|${normalizeText(
+        row.macroPartida
+      )}`;
+      if (seenSeg.has(segKey)) return;
+      seenSeg.add(segKey);
+      const base = day * 1440;
+      intervals.push({
+        absIni: base + ini,
+        absFin: base + fin,
+        dayKey,
+        day,
+        durH,
+        row
+      });
+    });
+    if (intervals.length < 2) return;
+    intervals.sort((a, b) => a.absIni - b.absIni || a.absFin - b.absFin);
+
+    // 1) Solapes reales (p. ej. 06:30→16:06 con 13:00→00:00)
+    for (let i = 0; i < intervals.length; i += 1) {
+      for (let j = i + 1; j < intervals.length; j += 1) {
+        const a = intervals[i];
+        const b = intervals[j];
+        if (b.absIni >= a.absFin) continue;
+        const bloqueA = `${a.row.horaInicioTexto || "—"}→${a.row.horaFinTexto || "—"}`;
+        const bloqueB = `${b.row.horaInicioTexto || "—"}→${b.row.horaFinTexto || "—"}`;
+        const actA = a.row.actividad || a.row.macroPartida || "—";
+        const actB = b.row.actividad || b.row.macroPartida || "—";
+        const msg = `SE DETECTÓ UN CRUCE DE HORAS: ${bloqueA} (${actA}) se cruza con ${bloqueB} (${actB}).`;
+        markCruceRows([a.row, b.row], msg, bloqueA, bloqueB);
+      }
+    }
+
+    // 2) Doble tareo ≥ 9.6 h el mismo día (2 jornadas o suma > 12)
+    const byDay = new Map();
+    intervals.forEach((iv) => {
+      if (!byDay.has(iv.dayKey)) byDay.set(iv.dayKey, []);
+      byDay.get(iv.dayKey).push(iv);
+    });
+    byDay.forEach((dayIvs) => {
+      if (dayIvs.length < 2) return;
+      const fulls = dayIvs.filter((iv) => iv.durH + 0.05 >= HOUR_BASE);
+      const sumH =
+        Math.round(dayIvs.reduce((s, iv) => s + iv.durH, 0) * 100) / 100;
+      if (fulls.length < 2 && sumH <= 12.05) return;
+      const already = dayIvs.every((iv) => (iv.row.flags || []).includes("cruce"));
+      if (already) return;
+      const bloques = dayIvs
+        .map(
+          (iv) =>
+            `${iv.row.horaInicioTexto || "—"}→${iv.row.horaFinTexto || "—"} (${iv.durH} h)`
+        )
+        .join(" · ");
+      const msg =
+        fulls.length >= 2
+          ? `SE DETECTÓ DOBLE TAREO (≥ 9.6 h más de una vez): ${bloques}.`
+          : `SE DETECTÓ EXCESO DE HORAS EL MISMO DÍA (${sumH} h): ${bloques}.`;
+      markCruceRows(
+        dayIvs.map((iv) => iv.row),
+        msg,
+        dayIvs[0] ? `${dayIvs[0].row.horaInicioTexto}→${dayIvs[0].row.horaFinTexto}` : "",
+        dayIvs[1] ? `${dayIvs[1].row.horaInicioTexto}→${dayIvs[1].row.horaFinTexto}` : ""
+      );
+    });
+  });
+
   rows.forEach((row) => {
     const blob = rowTextBlob(row).toLowerCase();
     if (blob.includes("cesado") || normalizeText(row.estado).includes("cesado")) {
@@ -450,7 +633,7 @@ export function validateDataset(parsed) {
     row.dayFlags = row.dayFlags || {};
     if (!cleanCeco(row.ceco)) {
       row.dayFlags.ceco = "rojo";
-      row.tipCeco = "Error: CECO vacío. Debe indicar el centro de costo (columna U).";
+      row.tipCeco = "Error: CECO vacío. Debe indicar el centro de costo.";
       if (!row.flags.includes("rojo")) row.flags.push("rojo");
       if (!row.flags.includes("ceco")) row.flags.push("ceco");
       findings.cecoVacio.push({

@@ -1,7 +1,7 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
 import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261208area1";
-import { validateDataset } from "./validacion-rules.js?v=20261206sup1";
+import { validateDataset } from "./validacion-rules.js?v=20261208doble3";
 import {
   isFillingTareoFilters,
   populateFilters,
@@ -24,7 +24,7 @@ import {
   syncActividadFilterButton,
   matchVariedadFilter,
   setLoteVariedadResolver
-} from "./validacion-table.js?v=20261206sup1";
+} from "./validacion-table.js?v=20261208doble3";
 import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20261206sup1";
 import {
   openResumenModal,
@@ -920,7 +920,7 @@ function refreshView({ keepPage = false } = {}) {
     if (estado) {
       if (estado.value !== "rojo") {
         estado.disabled = false;
-        estado.innerHTML = `<option value="rojo">Error &gt; 12</option>`;
+        estado.innerHTML = `<option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>`;
         estado.value = "rojo";
         estado.disabled = true;
       }
@@ -2693,9 +2693,12 @@ function motivoErrorPersona(row) {
   if (row.tipCeco) parts.push(row.tipCeco);
   if (row.tipActividad) parts.push(row.tipActividad);
 
-  // Preferir el tip de horario (ya trae "Puso: …")
-  if (row.tipHoraFin) parts.push(row.tipHoraFin);
-  else if (row.tipHoraInicio) parts.push(row.tipHoraInicio);
+  // Cruce de horas (prioridad) + tip de horario
+  if (row.tipCruce) parts.push(row.tipCruce);
+  if (row.tipHoraFin && row.tipHoraFin !== row.tipCruce) parts.push(row.tipHoraFin);
+  else if (row.tipHoraInicio && row.tipHoraInicio !== row.tipCruce) {
+    parts.push(row.tipHoraInicio);
+  }
 
   const inis = row.horasInicioDetalle?.length
     ? row.horasInicioDetalle

@@ -353,8 +353,9 @@ export function collapseToDayRows(rows) {
         finFlag: row.dayFlags?.horaFin || "ok"
       });
     }
-    if (row.status === "rojo") agg.status = "rojo";
-    else if (row.status === "aviso" && agg.status !== "rojo") agg.status = "aviso";
+    if (row.status === "rojo" || (row.flags || []).includes("rojo") || (row.flags || []).includes("cruce")) {
+      agg.status = "rojo";
+    } else if (row.status === "aviso" && agg.status !== "rojo") agg.status = "aviso";
     else if (
       row.status === "posible-salida" &&
       agg.status !== "rojo" &&
@@ -366,9 +367,11 @@ export function collapseToDayRows(rows) {
       agg.dayFlags = { ...agg.dayFlags, ...row.dayFlags };
     }
     if (row.tipHoras) agg.tipHoras = row.tipHoras;
+    if (row.tipCruce) agg.tipCruce = row.tipCruce;
     if (row.dayFlags?.horaInicio === "rojo" && row.tipHoraInicio) {
       agg.tipHoraInicio = row.tipHoraInicio;
     }
+    if (row.tipCruce && !agg.tipHoraInicio) agg.tipHoraInicio = row.tipCruce;
     if (row.dayFlags?.horaFin === "rojo" && row.tipHoraFin) {
       agg.tipHoraFin = row.tipHoraFin;
     }
@@ -510,7 +513,9 @@ export function collapseToDayRows(rows) {
       agg.dayFlags?.ceco === "rojo" ||
       agg.dayFlags?.documento === "rojo" ||
       agg.dayFlags?.trabajador === "rojo" ||
-      (agg.flags || []).includes("rojo");
+      Boolean(agg.tipCruce) ||
+      (agg.flags || []).includes("rojo") ||
+      (agg.flags || []).includes("cruce");
     if (hardDataError) {
       agg.status = "rojo";
       if (!Array.isArray(agg.flags)) agg.flags = [];
@@ -599,7 +604,7 @@ export function populateFilters(state, options = {}) {
 
   const estado = document.getElementById("fltEstado");
   if (estado && errorOnly) {
-    estado.innerHTML = `<option value="rojo">Error &gt; 12</option>`;
+    estado.innerHTML = `<option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>`;
     estado.value = "rojo";
     estado.disabled = true;
   } else if (estado && warnOnly) {
@@ -618,7 +623,7 @@ export function populateFilters(state, options = {}) {
       <option value="ok">OK = 9.6</option>
       <option value="posible-salida">Posible pase &lt; 9.6</option>
       <option value="aviso">Extra 10.1 / 10.6 / 11.1</option>
-      <option value="rojo">Error &gt; 12</option>
+      <option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>
     `;
     if (["", "ok", "posible-salida", "aviso", "rojo"].includes(prev)) estado.value = prev;
     else estado.value = "";
@@ -650,8 +655,14 @@ export function readFilters() {
 }
 
 export function countTotalErrors(rows) {
-  // Total persona-día en error (lo que ve la tabla al agrupar)
-  return collapseToDayRows(rows || []).filter((r) => r.status === "rojo").length;
+  // Total persona-día en error (cruce, CECO, horario, >12, etc.)
+  return collapseToDayRows(rows || []).filter(
+    (r) =>
+      r.status === "rojo" ||
+      Boolean(r.tipCruce) ||
+      (r.flags || []).includes("rojo") ||
+      (r.flags || []).includes("cruce")
+  ).length;
 }
 
 export function countTotalWarnings(rows) {
@@ -957,7 +968,7 @@ export function renderTable(state, filteredRows, options = {}) {
       const cecoEmpty = !String(row.ceco || "").trim() || row.dayFlags?.ceco === "rojo";
       const tipCeco =
         row.tipCeco ||
-        (cecoEmpty ? "Error: CECO vacío. Debe indicar el centro de costo (columna U)." : "");
+        (cecoEmpty ? "Error: CECO vacío. Debe indicar el centro de costo." : "");
       const cecoClass = cecoEmpty
         ? "is-cell-danger has-tip has-tip--cell"
         : "";

@@ -1,5 +1,48 @@
 /* Distribución — pivot personas únicas (misma data que Tareo) */
 
+/* Filtros en UNA sola fila */
+#viewDistribucion .qb-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: end;
+  gap: 0.45rem 0.55rem;
+  overflow-x: auto;
+  padding: 0.7rem 0.75rem;
+}
+
+#viewDistribucion .qb-filters .field {
+  flex: 1 1 0;
+  min-width: 6.5rem;
+  max-width: 11rem;
+}
+
+#viewDistribucion .qb-filters .qb-filters__tools-field {
+  flex: 0 1 auto;
+  min-width: auto;
+  max-width: none;
+}
+
+#viewDistribucion .qb-filters .qb-filters__tools {
+  gap: 0.28rem;
+}
+
+#viewDistribucion .qb-filters .qb-filters__tools .btn {
+  flex: 0 0 auto;
+  min-height: 2.1rem;
+  padding-inline: 0.5rem;
+  font-size: 0.78rem;
+}
+
+#viewDistribucion .qb-filters .field > span {
+  font-size: 0.62rem;
+}
+
+#viewDistribucion .qb-filters .field select {
+  min-height: 2.1rem;
+  font-size: 0.82rem;
+  padding: 0.3rem 0.45rem;
+}
+
 .dist-module .pases-header__sub strong {
   color: var(--color-text-primary);
   font-weight: 700;
@@ -70,7 +113,7 @@
   border: 1.5px solid #145a34;
 }
 
-.dist-table thead th {
+.dist-table > thead > tr > th {
   position: sticky;
   top: 0;
   z-index: 3;
@@ -88,11 +131,11 @@
   box-shadow: none;
 }
 
-.dist-table thead th.dist-table__num {
+.dist-table > thead > tr > th.dist-table__num {
   text-align: center;
 }
 
-.dist-table tbody td {
+.dist-table > tbody > tr > td {
   font-size: 0.78rem;
   vertical-align: middle;
   text-align: center;
@@ -102,7 +145,7 @@
   background: #fff;
 }
 
-.dist-table tbody tr:nth-child(even) td {
+.dist-table > tbody > tr:nth-child(even) > td {
   background: #f8fbf9;
 }
 
@@ -123,7 +166,7 @@
   vertical-align: middle;
 }
 
-.dist-table thead th:first-child {
+.dist-table > thead > tr > th:first-child {
   position: sticky;
   left: 0;
   z-index: 4;
@@ -133,7 +176,7 @@
   text-align: center;
 }
 
-.dist-table thead th:nth-child(2),
+.dist-table > thead > tr > th:nth-child(2),
 .dist-table__act {
   width: 18%;
   min-width: 10rem;
@@ -228,10 +271,10 @@
 
 .dist-table__cumplio,
 .dist-table__cumplio-h {
-  text-align: center;
+  text-align: left;
   vertical-align: middle;
   width: 58% !important;
-  min-width: 28rem;
+  min-width: 22rem;
   padding: 0.28rem 0.35rem !important;
 }
 
@@ -250,11 +293,18 @@
   margin: 0;
   border-collapse: collapse;
   border-spacing: 0;
-  table-layout: fixed;
+  table-layout: fixed !important;
   font-size: 0.72rem;
   line-height: 1.25;
   background: #fff;
 }
+
+/* 40+30+15+15+15 → el navegador escala a 100% */
+.dist-mini col.dist-mini-col--persona { width: 40%; }
+.dist-mini col.dist-mini-col--horario { width: 30%; }
+.dist-mini col.dist-mini-col--horas { width: 15%; }
+.dist-mini col.dist-mini-col--estado { width: 15%; }
+.dist-mini col.dist-mini-col--extras { width: 15%; }
 
 .dist-mini th,
 .dist-mini td {
@@ -273,6 +323,8 @@
   left: auto !important;
   z-index: auto !important;
   box-shadow: none !important;
+  min-width: 0 !important;
+  max-width: none !important;
 }
 
 .dist-mini thead th,
@@ -290,56 +342,60 @@
   text-transform: uppercase;
   padding: 0.24rem 0.35rem !important;
   white-space: nowrap;
+  width: auto !important;
 }
 
 .dist-mini__persona {
-  width: 46% !important;
-  min-width: 12rem;
   text-align: left !important;
   white-space: nowrap !important;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-left: 0.55rem !important;
-  padding-right: 0.45rem !important;
+  padding-left: 0.45rem !important;
+  padding-right: 0.35rem !important;
 }
 
 .dist-mini thead th.dist-mini__persona {
-  padding-left: 0.55rem !important;
+  padding-left: 0.45rem !important;
 }
 
 .dist-mini__horario {
-  width: 22% !important;
   white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 0.68rem !important;
 }
 
 .dist-mini__horas {
-  width: 9% !important;
   white-space: nowrap !important;
+  overflow: hidden !important;
+  font-size: 0.68rem !important;
 }
 
 .dist-mini__estado {
-  width: 7.2rem !important;
-  min-width: 7.2rem !important;
-  max-width: 7.2rem !important;
   white-space: nowrap !important;
-  overflow: visible !important;
+  overflow: hidden !important;
   text-overflow: clip !important;
-  padding-left: 0.28rem !important;
-  padding-right: 0.28rem !important;
+  padding-left: 0.15rem !important;
+  padding-right: 0.15rem !important;
 }
 
 .dist-mini__extras {
-  width: 8% !important;
-  min-width: 4.2rem;
   white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 0.62rem !important;
 }
 
 .dist-mini__estado .dist-table__status {
   display: inline-block;
-  font-size: 0.58rem;
-  padding: 0.14rem 0.36rem;
+  font-size: 0.55rem;
+  letter-spacing: 0.02em;
+  padding: 0.1rem 0.28rem;
+  border-radius: 0.2rem;
   white-space: nowrap;
-  max-width: none;
+  max-width: 100%;
+  box-sizing: border-box;
+  line-height: 1.15;
 }
 
 .dist-mini td strong {
@@ -371,14 +427,14 @@
   min-width: 1320px;
 }
 
-.dist-table--otras thead th:first-child,
+.dist-table--otras > thead > tr > th:first-child,
 .dist-table--otras .dist-table__sup {
   width: 11% !important;
   min-width: 7rem;
   max-width: 10rem;
 }
 
-.dist-table--otras thead th:nth-child(2) {
+.dist-table--otras > thead > tr > th:nth-child(2) {
   width: 10% !important;
   min-width: 6rem;
   color: #ffffff !important;
@@ -562,7 +618,11 @@
 .dist-aviso__motivo {
   font-size: 0.78rem;
   color: #5c403c;
-  max-width: 22rem;
+  max-width: 28rem;
+  text-align: left;
+  padding-left: 0.35rem !important;
+  white-space: normal;
+  line-height: 1.3;
 }
 
 .dist-aviso__ok {
@@ -574,10 +634,10 @@
   background: #eef8f1;
 }
 
-.dist-table tbody tr:hover td {
+.dist-table > tbody > tr:hover > td {
   background: #eef8f2;
 }
 
-.dist-table tbody tr:hover .dist-table__sup {
+.dist-table > tbody > tr:hover > .dist-table__sup {
   background: #e2f3e9;
 }

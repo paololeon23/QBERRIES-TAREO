@@ -52,11 +52,12 @@
     <link rel="stylesheet" href="css/validacion.css?v=20261207w1" />
     <link rel="stylesheet" href="css/pases.css?v=20261208formal1" />
     <link rel="stylesheet" href="css/reporte-trabajadores.css?v=20261206ui1" />
-    <link rel="stylesheet" href="css/produccion.css?v=20261208formal1" />
+    <link rel="stylesheet" href="css/produccion.css?v=20261208nocump2" />
+    <link rel="stylesheet" href="css/verificacion.css?v=20261208cruce15" />
     <link rel="stylesheet" href="css/jarras.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/unificacion-jarras.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/inicio.css?v=20261206ui1" />
-    <link rel="stylesheet" href="css/distribucion.css?v=20261208estado1" />
+    <link rel="stylesheet" href="css/distribucion.css?v=20261208fila1" />
   </head>
   <body>
     <div id="applicationRoot" class="application-shell">
@@ -138,11 +139,11 @@
                 </span>
                 <span class="sidebar-nav-link__text">Distribución</span>
               </a>
-              <a class="sidebar-nav-link" href="#/produccion" data-route="produccion">
+              <a class="sidebar-nav-link" href="#/verificacion" data-route="verificacion">
                 <span class="sidebar-nav-link__icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14v4"/><path d="M12 10v8"/><path d="M17 6v12"/></svg>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                 </span>
-                <span class="sidebar-nav-link__text">Area tareos</span>
+                <span class="sidebar-nav-link__text">Verificación</span>
               </a>
             </div>
           </div>
@@ -750,12 +751,18 @@
                   <span class="pases-kpi__value" id="distKpiFilas">0</span>
                 </div>
                 <div class="pases-kpi pases-kpi--warn" id="distKpiHorarioCard">
-                  <span class="pases-kpi__label">Check tareo</span>
+                  <span class="pases-kpi__label">Posibles errores</span>
                   <span class="pases-kpi__value" id="distKpiHorario">0</span>
                 </div>
               </div>
 
               <div class="qb-filters" role="search">
+                <label class="field">
+                  <span>Área</span>
+                  <select id="fltDistArea">
+                    <option value="">Todas</option>
+                  </select>
+                </label>
                 <label class="field">
                   <span>Actividad</span>
                   <select id="fltDistActividad">
@@ -785,8 +792,8 @@
                 <div class="field qb-filters__tools-field">
                   <span>Imágenes horario</span>
                   <div class="qb-filters__tools">
-                    <button type="button" class="btn btn--sm btn--ghost dist-shot-ok" id="btnDistShotOk" title="PNG HD solo con filtros actuales (Actividad · Fundo · Supervisor)">Cumplieron</button>
-                    <button type="button" class="btn btn--sm btn--ghost dist-shot-bad" id="btnDistShotBad" title="PNG HD solo con filtros actuales (Actividad · Fundo · Supervisor)">No a tiempo</button>
+                    <button type="button" class="btn btn--sm btn--ghost dist-shot-ok" id="btnDistShotOk" title="PNG HD solo con filtros actuales (Área · Actividad · Fundo · Supervisor)">Cumplieron</button>
+                    <button type="button" class="btn btn--sm btn--ghost dist-shot-bad" id="btnDistShotBad" title="PNG HD OBSERVACION (Área o Actividad · Fundo · Supervisor)">No a tiempo</button>
                   </div>
                 </div>
               </div>
@@ -795,14 +802,14 @@
                 <p class="pases-meta" id="distMeta">Sube un Excel en Tareo para ver la distribución.</p>
               </div>
 
-              <section class="dist-aviso" id="distAvisoHorario" aria-label="Quién no respetó el horario">
+              <section class="dist-aviso" id="distAvisoHorario" aria-label="Posibles errores">
                 <header class="dist-aviso__head">
                   <div>
                     <p class="dist-aviso__eyebrow">Aviso · siempre activo</p>
-                    <h3 class="dist-aviso__title">No respetaron 07:30 · 18:06</h3>
-                    <p class="dist-aviso__sub">
-                      Entrada <strong>07:30→12:00</strong> / salida <strong>13:00→18:06</strong>
-                      (extras 18:36 / 19:06 / 19:36). Mismos filtros de arriba.
+                    <h3 class="dist-aviso__title" id="distAvisoTitle">Posibles errores</h3>
+                    <p class="dist-aviso__sub" id="distAvisoSub">
+                      Cruce de horas, horario o tareo incompleto. Respeta filtros de
+                      <strong>Área</strong>, Actividad, Fundo y Supervisor.
                     </p>
                   </div>
                   <div class="dist-aviso__actions">
@@ -818,6 +825,7 @@
                       <tr>
                         <th>Trabajador</th>
                         <th>DNI</th>
+                        <th>Área</th>
                         <th>Supervisor</th>
                         <th>Actividad</th>
                         <th>Puso</th>
@@ -826,7 +834,7 @@
                     </thead>
                     <tbody id="distAvisoBody"></tbody>
                   </table>
-                  <p class="dist-aviso__ok" id="distAvisoOk" hidden>Todos respetaron el horario con los filtros actuales.</p>
+                  <p class="dist-aviso__ok" id="distAvisoOk" hidden>Sin posibles errores con los filtros actuales.</p>
                 </div>
               </section>
 
@@ -904,88 +912,215 @@
             </div>
           </section>
 
-          <!-- AREA TAREOS -->
-          <section class="view" id="viewProduccion" data-view="produccion" hidden>
-            <div class="pases-module area-tareos">
-              <div class="pases-header">
-                <div class="pases-header__copy">
-                  <p class="pases-header__eyebrow">QBerries · Recursos Humanos</p>
-                  <h2 class="pases-header__title">Area tareos</h2>
-                  <p class="pases-header__sub">
-                    Resumen por <strong>área</strong> (Código Grupo limpio). Personas con <strong>9.6 h</strong> y con horas extras. Usa el Excel de tareo de Validación.
+          <!-- VERIFICACIÓN (4 bases) -->
+          <section class="view" id="viewVerificacion" data-view="verificacion" hidden>
+            <div class="verif">
+              <header class="verif-hero">
+                <div class="verif-hero__copy">
+                  <p class="verif-hero__eyebrow">QBerries · Cruce de bases</p>
+                  <h2 class="verif-hero__title">Verificación</h2>
+                  <p class="verif-hero__sub">
+                    Con <strong>Agri Tracer + Molinete</strong> ya puedes verificar (lo fundamental: Molinete con inicio y sin Agri).
+                    Almuerzo y Jarras son opcionales.
                   </p>
                 </div>
-                <div class="pases-header__actions">
-                  <button type="button" class="btn btn--ghost" id="btnAreaExport" disabled>Exportar Excel</button>
-                  <a class="btn btn--primary" href="#/validacion" id="btnAreaGoValidacion">Ir a Validación</a>
+                <div class="verif-hero__aside" aria-label="Fecha del cruce">
+                  <span class="verif-fecha__label">Fecha del cruce</span>
+                  <span class="verif-fecha__value" id="verifFechaCruce">—</span>
+                  <span class="verif-fecha__hint" id="verifFechaHint">Se toma al cargar los archivos</span>
+                </div>
+              </header>
+
+              <div class="verif-rules" aria-label="Reglas de validación">
+                <span class="verif-rules__item verif-rules__item--hot"><strong>1</strong> Molinete sin tareo Agri</span>
+                <span class="verif-rules__item"><strong>2</strong> Otros errores (Agri sin Molinete, jarras…)</span>
+                <span class="verif-rules__item"><strong>3</strong> Observaciones horario / sin marcaje</span>
+                <span class="verif-rules__item"><strong>4</strong> Conformes Agri ↔ Molinete</span>
+              </div>
+
+              <div class="verif-progress" aria-label="Avance de carga">
+                <div class="verif-progress__top">
+                  <span class="verif-progress__label">Carga de bases</span>
+                  <span class="verif-progress__pct" id="verifProgressPct">0%</span>
+                </div>
+                <div class="mod-card-bar mod-card-bar--lg" aria-hidden="true">
+                  <span id="verifProgressFill" data-bar-pct="0" style="width: 0%"></span>
                 </div>
               </div>
 
-              <div class="pases-kpis" aria-label="Resumen area tareos">
-                <div class="pases-kpi">
-                  <span class="pases-kpi__label">Archivo</span>
-                  <span class="pases-kpi__value pases-kpi__value--sm" id="areaKpiFile">·</span>
-                </div>
-                <div class="pases-kpi">
-                  <span class="pases-kpi__label">Áreas</span>
-                  <span class="pases-kpi__value" id="areaKpiAreas">0</span>
-                </div>
-                <div class="pases-kpi">
-                  <span class="pases-kpi__label">Personas</span>
-                  <span class="pases-kpi__value" id="areaKpiPersonas">0</span>
-                </div>
-                <div class="pases-kpi pases-kpi--ok">
-                  <span class="pases-kpi__label">Cumplió 9.6</span>
-                  <span class="pases-kpi__value" id="areaKpiOk96">0</span>
-                </div>
-                <div class="pases-kpi">
-                  <span class="pases-kpi__label">Con extras</span>
-                  <span class="pases-kpi__value" id="areaKpiExtras">0</span>
-                </div>
+              <div class="verif-row" id="verifImportGrid">
+                <article class="verif-slot mod-card" data-slot="agri" data-required="true">
+                  <div class="verif-slot__head">
+                    <span class="verif-slot__badge verif-slot__badge--req">Obligatorio</span>
+                    <h3 class="verif-slot__title">Agri Tracer</h3>
+                    <p class="verif-slot__meta">Fecha AB · Documento</p>
+                  </div>
+                  <label class="verif-drop" id="verifDropAgri" for="verifInputAgri">
+                    <input type="file" id="verifInputAgri" accept=".xlsx,.xls,.xlsm" hidden />
+                    <span class="verif-drop__title">Subir Excel</span>
+                    <span class="verif-drop__sub">Reporte_Horas</span>
+                  </label>
+                  <div class="verif-files" id="verifFilesAgri" hidden></div>
+                  <div class="verif-slot__bar-row">
+                    <span class="verif-slot__bar-pct" id="verifPctAgri">0%</span>
+                    <div class="mod-card-bar" aria-hidden="true">
+                      <span id="verifBarAgri" data-bar-pct="0" style="width: 0%"></span>
+                    </div>
+                  </div>
+                  <button type="button" class="verif-slot__clear is-hidden" id="verifClearAgri">Quitar</button>
+                </article>
+
+                <article class="verif-slot mod-card" data-slot="molinete" data-required="true">
+                  <div class="verif-slot__head">
+                    <span class="verif-slot__badge verif-slot__badge--req">Obligatorio</span>
+                    <h3 class="verif-slot__title">Molinete</h3>
+                    <p class="verif-slot__meta">Fecha K · Código</p>
+                  </div>
+                  <label class="verif-drop" id="verifDropMolinete" for="verifInputMolinete">
+                    <input type="file" id="verifInputMolinete" accept=".xlsx,.xls,.xlsm" hidden />
+                    <span class="verif-drop__title">Subir Excel</span>
+                    <span class="verif-drop__sub">RptAsistencias</span>
+                  </label>
+                  <div class="verif-files" id="verifFilesMolinete" hidden></div>
+                  <div class="verif-slot__bar-row">
+                    <span class="verif-slot__bar-pct" id="verifPctMolinete">0%</span>
+                    <div class="mod-card-bar" aria-hidden="true">
+                      <span id="verifBarMolinete" data-bar-pct="0" style="width: 0%"></span>
+                    </div>
+                  </div>
+                  <button type="button" class="verif-slot__clear is-hidden" id="verifClearMolinete">Quitar</button>
+                </article>
+
+                <article class="verif-slot mod-card" data-slot="almuerzo" data-required="false">
+                  <div class="verif-slot__head">
+                    <span class="verif-slot__badge">Opcional</span>
+                    <h3 class="verif-slot__title">Almuerzo</h3>
+                    <p class="verif-slot__meta">Fecha subtítulo · DNI</p>
+                  </div>
+                  <label class="verif-drop" id="verifDropAlmuerzo" for="verifInputAlmuerzo">
+                    <input type="file" id="verifInputAlmuerzo" accept=".xlsx,.xls,.xlsm" hidden />
+                    <span class="verif-drop__title">Subir Excel</span>
+                    <span class="verif-drop__sub">Reservas</span>
+                  </label>
+                  <div class="verif-files" id="verifFilesAlmuerzo" hidden></div>
+                  <div class="verif-slot__bar-row">
+                    <span class="verif-slot__bar-pct" id="verifPctAlmuerzo">0%</span>
+                    <div class="mod-card-bar" aria-hidden="true">
+                      <span id="verifBarAlmuerzo" data-bar-pct="0" style="width: 0%"></span>
+                    </div>
+                  </div>
+                  <button type="button" class="verif-slot__clear is-hidden" id="verifClearAlmuerzo">Quitar</button>
+                </article>
+
+                <article class="verif-slot mod-card" data-slot="jarras" data-required="false">
+                  <div class="verif-slot__head">
+                    <span class="verif-slot__badge">Hasta 3 · uno a uno</span>
+                    <h3 class="verif-slot__title">Jarras</h3>
+                    <p class="verif-slot__meta">Fecha K · CI · se unen</p>
+                  </div>
+                  <label class="verif-drop" id="verifDropJarras" for="verifInputJarras">
+                    <input type="file" id="verifInputJarras" accept=".xlsx,.xls,.xlsm" hidden />
+                    <span class="verif-drop__title">Subir Excel</span>
+                    <span class="verif-drop__sub">Licapa · 1.º archivo</span>
+                  </label>
+                  <div class="verif-files" id="verifFilesJarras" hidden></div>
+                  <input type="file" id="verifInputJarrasAdd" accept=".xlsx,.xls,.xlsm" hidden />
+                  <button type="button" class="verif-slot__add is-hidden" id="verifAddJarras">
+                    + Agregar otro
+                  </button>
+                  <div class="verif-slot__bar-row">
+                    <span class="verif-slot__bar-pct" id="verifPctJarras">0%</span>
+                    <div class="mod-card-bar" aria-hidden="true">
+                      <span id="verifBarJarras" data-bar-pct="0" style="width: 0%"></span>
+                    </div>
+                  </div>
+                  <button type="button" class="verif-slot__clear is-hidden" id="verifClearJarras">Quitar todos</button>
+                </article>
               </div>
 
-              <div class="qb-filters" role="search">
-                <label class="field">
-                  <span>Fundo</span>
-                  <select id="areaFltFundo"><option value="">Todos</option></select>
+              <div class="verif-actions">
+                <label class="verif-actions__filter" for="verifFltFundo">
+                  <span class="verif-actions__filter-label">Fundo</span>
+                  <select id="verifFltFundo" class="verif-actions__select" disabled>
+                    <option value="">Todos los fundos</option>
+                  </select>
                 </label>
-                <label class="field">
-                  <span>Supervisor</span>
-                  <select id="areaFltSupervisor"><option value="">Todos</option></select>
-                </label>
-                <label class="field field--grow">
-                  <span>Actividad</span>
-                  <select id="areaFltActividad"><option value="">Todas</option></select>
-                </label>
-              </div>
-
-              <div class="pases-meta-row">
-                <p class="pases-meta" id="areaMeta">Sube el tareo en Validación para ver el resumen por área.</p>
-              </div>
-              <p class="pases-status" id="areaStatus" hidden></p>
-
-              <div class="pases-table-shell">
-                <div class="pases-table-wrap">
-                  <table class="pases-table area-tareos-table" id="areaTable">
-                    <thead>
-                      <tr>
-                        <th class="area-col-area">Área</th>
-                        <th class="area-col-num">Personas</th>
-                        <th class="area-col-num">Cumplió 9.6</th>
-                        <th class="area-col-num">Con extras</th>
-                        <th class="area-col-num">No cumplió</th>
-                        <th class="area-col-extras">Detalle extras</th>
-                      </tr>
-                    </thead>
-                    <tbody id="areaTableBody"></tbody>
-                  </table>
-                  <p class="pases-empty" id="areaEmpty" hidden>
-                    <span class="pases-empty__icon" aria-hidden="true"></span>
-                    <span class="pases-empty__title">Sin datos de tareo</span>
-                    <span class="pases-empty__text">Ve a Validación, sube el Excel de tareo y vuelve aquí.</span>
-                  </p>
+                <div class="verif-actions__btns">
+                  <button type="button" class="btn btn--ghost" id="btnVerifLimpiar">Limpiar todo</button>
+                  <button type="button" class="btn btn--ghost" id="btnVerifCaptura" disabled title="Captura la pestaña activa">
+                    Tomar imagen
+                  </button>
+                  <button type="button" class="btn btn--primary" id="btnVerifCorrer" disabled>
+                    Verificar
+                  </button>
                 </div>
               </div>
+              <p class="verif-status" id="verifStatus" hidden></p>
+
+              <section class="verif-result" id="verifResult" aria-live="polite">
+                <div class="verif-result__kpis" id="verifKpis" hidden>
+                  <div class="verif-kpi verif-kpi--hot">
+                    <span class="verif-kpi__label">Molinete sin Agri</span>
+                    <span class="verif-kpi__value verif-kpi__value--bad" id="verifKpiMolSinAgri">0</span>
+                  </div>
+                  <div class="verif-kpi">
+                    <span class="verif-kpi__label">Otros errores</span>
+                    <span class="verif-kpi__value verif-kpi__value--bad" id="verifKpiBad">0</span>
+                  </div>
+                  <div class="verif-kpi">
+                    <span class="verif-kpi__label">Observaciones</span>
+                    <span class="verif-kpi__value verif-kpi__value--warn" id="verifKpiObs">0</span>
+                  </div>
+                  <div class="verif-kpi">
+                    <span class="verif-kpi__label">Conformes</span>
+                    <span class="verif-kpi__value verif-kpi__value--ok" id="verifKpiOk">0</span>
+                  </div>
+                  <div class="verif-kpi">
+                    <span class="verif-kpi__label">Agri / Molinete</span>
+                    <span class="verif-kpi__value" id="verifKpiAgriMol">0</span>
+                  </div>
+                </div>
+
+                <div class="verif-toolbar" id="verifToolbar" hidden>
+                  <div class="verif-toolbar__tabs" role="tablist">
+                    <button type="button" class="verif-tab is-active" data-verif-tab="mol-sin-agri" id="verifTabMolSin" title="Tiene Molinete y no está tareado en Agri Tracer">Molinete sin Agri</button>
+                    <button type="button" class="verif-tab" data-verif-tab="otros" id="verifTabOtros" title="Agri sin Molinete, jarras, almuerzo, DNI… (sin Molinete-sin-Agri)">Otros errores</button>
+                    <button type="button" class="verif-tab" data-verif-tab="obs" id="verifTabObs" title="Horarios Agri↔Molinete fuera de tolerancia o sin marcaje">Observaciones</button>
+                    <button type="button" class="verif-tab" data-verif-tab="ok" id="verifTabOk">Conformes</button>
+                  </div>
+                </div>
+
+                <!-- Solo meta + tabla entran en la captura (sin KPIs ni pestañas) -->
+                <div id="verifCaptureArea" class="verif-capture">
+                  <div class="verif-capture__meta" id="verifCaptureMeta" hidden>
+                    <p class="verif-capture__title" id="verifCaptureTitle">QBerries · Verificación</p>
+                    <p class="verif-capture__sub" id="verifCaptureSub"></p>
+                  </div>
+
+                  <div class="verif-table-shell" id="verifTableShell" hidden>
+                    <div class="verif-table-wrap">
+                      <table class="verif-table verif-table--rich verif-table--formal" id="verifTable">
+                        <thead>
+                          <tr>
+                            <th>DNI</th>
+                            <th>Trabajador</th>
+                            <th>Supervisor</th>
+                            <th>Fundo</th>
+                            <th>Fecha</th>
+                            <th class="verif-th-agri">Agri ini</th>
+                            <th class="verif-th-agri">Agri fin</th>
+                            <th class="verif-th-mol">Mol ini</th>
+                            <th class="verif-th-mol">Mol fin</th>
+                            <th>Hora total</th>
+                            <th>Detalle</th>
+                          </tr>
+                        </thead>
+                        <tbody id="verifTableBody"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </section>
             </div>
           </section>
 
@@ -1302,6 +1437,35 @@
         <div class="modal__actions" style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem">
           <button type="button" class="btn btn--ghost" id="btnTjConfirmCancel">Cancelar</button>
           <button type="button" class="btn btn--primary" id="btnTjConfirmOk">S·, eliminar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="modalAreaNoCumplio" hidden>
+      <div class="modal__backdrop" data-close-modal="area-no-cumplio"></div>
+      <div class="modal__dialog modal__dialog--errores area-no-modal" role="dialog" aria-modal="true" aria-labelledby="areaNoCumplioTitle">
+        <button type="button" class="modal__close" id="btnCloseAreaNoCumplio" aria-label="Cerrar">×</button>
+        <p class="errores-modal__eyebrow">QBerries · Area tareos</p>
+        <h2 class="modal__title" id="areaNoCumplioTitle">No cumplió</h2>
+        <p class="errores-modal__hint" id="areaNoCumplioHint">Detalle de personas que no completaron 9.6 h.</p>
+        <div class="errores-modal__list-wrap">
+          <table class="errores-modal__table area-no-table" id="tblAreaNoCumplio">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>DNI</th>
+                <th>Horas</th>
+                <th>Cómo se atrasó</th>
+              </tr>
+            </thead>
+            <tbody id="areaNoCumplioBody"></tbody>
+          </table>
+        </div>
+        <div class="errores-modal__footer">
+          <span class="errores-modal__count" id="areaNoCumplioCount">0 personas</span>
+          <div class="errores-modal__footer-actions">
+            <button type="button" class="btn btn--ghost" data-close-modal="area-no-cumplio">Cerrar</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1747,11 +1911,12 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-    <script type="module" src="js/shell.js?v=20261208rh1"></script>
-    <script type="module" src="js/validacion-app.js?v=20261207estiba0730"></script>
-    <script type="module" src="js/distribucion-app.js?v=20261207grp1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script type="module" src="js/shell.js?v=20261208verif1"></script>
+    <script type="module" src="js/validacion-app.js?v=20261208doble3"></script>
+    <script type="module" src="js/distribucion-app.js?v=20261208doble1"></script>
     <script type="module" src="js/reporte-trabajadores-app.js?v=20260921ok1"></script>
-    <script type="module" src="js/produccion-app.js?v=20261208area1"></script>
+    <script type="module" src="js/verificacion-app.js?v=20261208cruce15"></script>
     <script type="module" src="js/jarras-app.js?v=20260921ok1"></script>
     <script src="js/unificacion-jarras-app.js?v=20260921ok1"></script>
     <script src="js/inicio-app.js?v=20260908prod1"></script>

@@ -1,0 +1,1114 @@
+{
+  "updatedAt": "2026-12-08",
+  "fundo": "LICAPA",
+  "supervisor": "EMPLEADO",
+  "count": 184,
+  "dnis": [
+    "18162053",
+    "18857823",
+    "18897294",
+    "40829635",
+    "40960301",
+    "41070370",
+    "41354825",
+    "41414852",
+    "41613772",
+    "41927043",
+    "42479113",
+    "42913214",
+    "42916240",
+    "42926371",
+    "43395615",
+    "43564949",
+    "43658154",
+    "43662384",
+    "43782678",
+    "43904097",
+    "44025729",
+    "44058786",
+    "44362126",
+    "44570487",
+    "44917671",
+    "45029331",
+    "45247532",
+    "45305359",
+    "45999328",
+    "46241060",
+    "46441420",
+    "46660553",
+    "46696724",
+    "46762564",
+    "46861453",
+    "47072437",
+    "47179438",
+    "47188311",
+    "47305132",
+    "47407697",
+    "47617324",
+    "47717862",
+    "47863897",
+    "47899406",
+    "47917243",
+    "47958945",
+    "48066484",
+    "48139357",
+    "48255807",
+    "48265441",
+    "48375880",
+    "48376024",
+    "48387347",
+    "48456521",
+    "48462734",
+    "48529665",
+    "48533707",
+    "48677640",
+    "48914014",
+    "48983551",
+    "60036529",
+    "60133120",
+    "60412475",
+    "60412805",
+    "60437215",
+    "60461272",
+    "60461342",
+    "60467254",
+    "60543709",
+    "60546118",
+    "60554649",
+    "61256447",
+    "61669930",
+    "62706911",
+    "62955320",
+    "63090039",
+    "70251892",
+    "70367233",
+    "70563390",
+    "70650830",
+    "70653354",
+    "70654469",
+    "70658198",
+    "70667311",
+    "70672397",
+    "70735997",
+    "70749513",
+    "70794522",
+    "70809921",
+    "70839380",
+    "70840494",
+    "70921558",
+    "70948338",
+    "71007566",
+    "71116250",
+    "71241946",
+    "71284526",
+    "71327315",
+    "71496131",
+    "71609554",
+    "71658943",
+    "71781641",
+    "72116751",
+    "72132952",
+    "72154927",
+    "72211885",
+    "72327656",
+    "72437903",
+    "72460028",
+    "72468528",
+    "72635624",
+    "72751676",
+    "72768392",
+    "72768433",
+    "72795195",
+    "72799496",
+    "72911037",
+    "72927884",
+    "73080081",
+    "73263585",
+    "73479119",
+    "73632714",
+    "73949768",
+    "74037870",
+    "74078281",
+    "74165083",
+    "74291791",
+    "74292250",
+    "74292254",
+    "74292710",
+    "74317270",
+    "74322877",
+    "74419867",
+    "74466215",
+    "74532962",
+    "74574838",
+    "74707167",
+    "74707189",
+    "74713177",
+    "74730349",
+    "74968381",
+    "75023790",
+    "75023865",
+    "75054766",
+    "75078526",
+    "75078541",
+    "75079075",
+    "75135560",
+    "75162619",
+    "75501369",
+    "75565198",
+    "75592884",
+    "75652746",
+    "75652752",
+    "75825570",
+    "75843798",
+    "75879013",
+    "75993081",
+    "76140885",
+    "76203172",
+    "76337452",
+    "76463805",
+    "76505752",
+    "76537917",
+    "76549497",
+    "76754739",
+    "76769404",
+    "76879186",
+    "76949127",
+    "76962248",
+    "76977945",
+    "76988972",
+    "77032583",
+    "77056461",
+    "77069445",
+    "77161163",
+    "77289202",
+    "77340401",
+    "77418497",
+    "77687218",
+    "77704422",
+    "77795510",
+    "78199416",
+    "81547650"
+  ],
+  "people": [
+    {
+      "dni": "18162053",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "18857823",
+      "nombre": "MEJIA HUACCHA TOMAS ALBERTO",
+      "cargo": "SOLDADOR"
+    },
+    {
+      "dni": "18897294",
+      "nombre": "CHUQUIPOMA ZELADA LUIS ALBERTO",
+      "cargo": "OPERARIO DE POZOS"
+    },
+    {
+      "dni": "40829635",
+      "nombre": "COTRINA ARIAS HEILEN ALBERTO",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "40960301",
+      "nombre": "FLORES RENGIFO GUILLERMO GUIDO",
+      "cargo": "OPERARIO MECANICO"
+    },
+    {
+      "dni": "41070370",
+      "nombre": "LEON GUZMAN SEGUNDO MAURO",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "41354825",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "41414852",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "41613772",
+      "nombre": "VIGO VILLANUEVA MIGUEL ANGEL",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "41927043",
+      "nombre": "RODRIGUEZ AVALOS ANTONY NELSON",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "42479113",
+      "nombre": "RISCO VARGAS JHONNY WILLIAN",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "42913214",
+      "nombre": "ESPINOZA CASTAÑEDA JHON WILLY",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "42916240",
+      "nombre": "RUMAY BUENO YSMAEL ALI",
+      "cargo": "TECNICO MECANICO"
+    },
+    {
+      "dni": "42926371",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "43395615",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "43564949",
+      "nombre": "RODRIGUEZ MENDOZA NILTON RAFAEL",
+      "cargo": "TECNICO MECANICO"
+    },
+    {
+      "dni": "43658154",
+      "nombre": "LARA HUAMAN VICTOR ALAN",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "43662384",
+      "nombre": "CUENCA FLORES ELADIO",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "43782678",
+      "nombre": "QUITO MENDEZ GUSTAVO",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "43904097",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "44025729",
+      "nombre": "TONGO SANCHEZ JOEL",
+      "cargo": "PREMEZCLADOR DE RIEGO"
+    },
+    {
+      "dni": "44058786",
+      "nombre": "DIOSES LARREA JHON ERICK",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "44362126",
+      "nombre": "RISCO VARGAS OSCAR YVAN",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "44570487",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "44917671",
+      "nombre": "CHILON BARRERA JOSE ELMER",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "45029331",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "45247532",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "45305359",
+      "nombre": "URTEAGA SHIMIZU YEHAN EVELYN",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "45999328",
+      "nombre": "SANCHEZ BAUTISTA HENRIK DAIMLER",
+      "cargo": "PREMEZCLADOR DE RIEGO"
+    },
+    {
+      "dni": "46241060",
+      "nombre": "NIQUIN AZAÑERO ALVARO JOSE",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "46441420",
+      "nombre": "CONTRERAS POLO SARA",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "46660553",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "46696724",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "46762564",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "46861453",
+      "nombre": "VELASQUEZ VIGO MANUEL JUNIOR",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "47072437",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "47179438",
+      "nombre": "VARAS MORENO ALEXANDER EUDOCIO",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "47188311",
+      "nombre": "PEREIRA VASQUEZ LUCELIA LEONORA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "47305132",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "47407697",
+      "nombre": "ROLDAN PEREZ JULIO ANTONIO",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "47617324",
+      "nombre": "BRICEÑO CAMACHO CRISTINA MARGARITA",
+      "cargo": "AUXILIAR DE SALUD"
+    },
+    {
+      "dni": "47717862",
+      "nombre": "POLO BRICEÑO YENSIN ANTONY",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "47863897",
+      "nombre": "ZORRILLA LOPEZ RAUL JESUS",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "47899406",
+      "nombre": "HUARIPATA OYARCE DE FLORES LUZ ANDREA",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "47917243",
+      "nombre": "NUREÑA DIAZ EDIN MARTIN",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "47958945",
+      "nombre": "ARRESTEGUI RAMOS JOSEPH YEAN PIERE",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "48066484",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "48139357",
+      "nombre": "ROJAS CARRERA JOSE ELAR",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "48255807",
+      "nombre": "TARAZONA FLORES FABIAN",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "48265441",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "48375880",
+      "nombre": "COSAVALENTE CHAVEZ JEAN FRANCO",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "48376024",
+      "nombre": "ROMERO JAMBO LUIS ALEXANDER",
+      "cargo": "PREMEZCLADOR FITOSANITARIO"
+    },
+    {
+      "dni": "48387347",
+      "nombre": "ROJAS CARRERA NOLBERTO",
+      "cargo": "TECNICO DE MANTENIMIENTO HIDRAULICO"
+    },
+    {
+      "dni": "48456521",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "48462734",
+      "nombre": "RAZURI ARAMBULO MIGUEL FERNANDO",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "48529665",
+      "nombre": "CHIGNE QUISPE ARTURO JUAN MERARDO",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "48533707",
+      "nombre": "JULCA GAMBOA DILMER ELICER",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "48677640",
+      "nombre": "BRICEÑO DAGA JOSE ARMANDO",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "48914014",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "48983551",
+      "nombre": "JIMENEZ MUÑOZ DAMIAN JONY",
+      "cargo": "OPERARIO DE POZOS"
+    },
+    {
+      "dni": "60036529",
+      "nombre": "CHUAN MIRANDA DANIELA MILAGRITOS",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "60133120",
+      "nombre": "COTRINA BAZAN CARLOS ANTONY",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "60412475",
+      "nombre": "SANCHEZ VARGAS ELIAS ADRIAN",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "60412805",
+      "nombre": "DIAZ SOTO SANDRA GABRIELA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "60437215",
+      "nombre": "AGUILAR FLORES SANDRA TALIA",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "60461272",
+      "nombre": "NOE LEZAMA DANNER JANO",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "60461342",
+      "nombre": "LEYVA VIZCONDE ZULEMA DE LOS ANGELES",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "60467254",
+      "nombre": "RIOS MEDINA DAHIRA MICAELA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "60543709",
+      "nombre": "GUEVARA NEYRA ADAIR ANTHONY",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "60546118",
+      "nombre": "HIDALGO CASTILLO JEFFERSON HORACIO",
+      "cargo": "TECNICO DE MANTENIMIENTO HIDRAULICO"
+    },
+    {
+      "dni": "60554649",
+      "nombre": "CARRANZA DIAZ ARIANA JESUSANITA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "61256447",
+      "nombre": "RUMAY DIAZ LAZARO RENE",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "61669930",
+      "nombre": "SEGURA NEYRA YENNY LISET",
+      "cargo": "EVALUADOR DE BIOMETRIA"
+    },
+    {
+      "dni": "62706911",
+      "nombre": "NIQUIN TORRES PEDRO DANILO",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "62955320",
+      "nombre": "PEREZ ASMAT AXEL BRAYAN",
+      "cargo": "OPERARIO DE POZOS"
+    },
+    {
+      "dni": "63090039",
+      "nombre": "VARGAS SIQUIHUA ROYER JHAIR",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "70251892",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "70367233",
+      "nombre": "RUIZ RODRIGUEZ NEYLIN PRESILDA",
+      "cargo": "EVALUADOR DE BIOMETRIA"
+    },
+    {
+      "dni": "70563390",
+      "nombre": "CARDENAS LEON JORGE DANIEL",
+      "cargo": "AUXILIAR DE FERTIRIEGO"
+    },
+    {
+      "dni": "70650830",
+      "nombre": "LIMA PALOMINO MAURICIO RENATO",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "70653354",
+      "nombre": "GONZALES FLORES JORKAELF",
+      "cargo": "SUPERVISOR DE APLICACIONES"
+    },
+    {
+      "dni": "70654469",
+      "nombre": "SANCHEZ DE LA CRUZ NAYRA ROSARIO",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "70658198",
+      "nombre": "FLORES MARIÑOS ELIZA GIANELLA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "70667311",
+      "nombre": "ALCANTARA VIGO BELCY GABRIELITA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "70672397",
+      "nombre": "VIGO LEIVA JHOEL DANIEL",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "70735997",
+      "nombre": "DIAZ SOTO MARIA FERNANDA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "70749513",
+      "nombre": "HUAMAN CASTRO ARNOLD HENRY",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "70794522",
+      "nombre": "RIOS ALFARO RODRIGO ALEJANDRO",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "70809921",
+      "nombre": "MUÑOZ VASQUEZ LINDER",
+      "cargo": "TECNICO DE MANTENIMIENTO HIDRAULICO"
+    },
+    {
+      "dni": "70839380",
+      "nombre": "LEON ANTUNEZ CRISTOPHER PAOLO",
+      "cargo": "ASISTENTE DE MANEJO DE LA INFORMACIÓN"
+    },
+    {
+      "dni": "70840494",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "70921558",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "70948338",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "71007566",
+      "nombre": "ABURTO ALAMO LUIS ALBERTO",
+      "cargo": "PREMEZCLADOR DE RIEGO"
+    },
+    {
+      "dni": "71116250",
+      "nombre": "CALDERON PAREDES LADY LAURA",
+      "cargo": "AUXILIAR DE SANIDAD"
+    },
+    {
+      "dni": "71241946",
+      "nombre": "RODRIGUEZ MUÑOZ ANGEL ANIBAL",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "71284526",
+      "nombre": "GONZALES HUACCHA ALEX ADRIAN",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "71327315",
+      "nombre": "PAJARES CASTILLO HENRY HERNAN",
+      "cargo": "AUXILIAR  DE TRANSPORTE DE PERSONAL"
+    },
+    {
+      "dni": "71496131",
+      "nombre": "FLORES DIAZ ALAN JOEL",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "71609554",
+      "nombre": "RODRIGUEZ RODRIGUEZ ELKIN LUIS",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "71658943",
+      "nombre": "POLO RIVEROS ILIEL",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "71781641",
+      "nombre": "RODRIGUEZ BRICEÑO VALERIO BERNABE",
+      "cargo": "TECNICO DE MANTENIMIENTO ELECTRICO"
+    },
+    {
+      "dni": "72116751",
+      "nombre": "VERA LEZAMA FIORELA YASHIRA",
+      "cargo": "ASISTENTE DE GERENCIA"
+    },
+    {
+      "dni": "72132952",
+      "nombre": "ALFARO MORENO MIGUEL ANGEL",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "72154927",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "72211885",
+      "nombre": "AMAYA FERRER JONEL FREDDY",
+      "cargo": "SUPERVISOR DE APLICACIONES"
+    },
+    {
+      "dni": "72327656",
+      "nombre": "MARIÑAS CAMACHO RICHARDSON ALDEIR",
+      "cargo": "AUXILIAR DE ALMACEN"
+    },
+    {
+      "dni": "72437903",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "72460028",
+      "nombre": "ALFARO MOYA JEAN MARCO",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "72468528",
+      "nombre": "MORALES QUIROZ EDUARDO YAIR",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "72635624",
+      "nombre": "SANDOVAL LARA CARLOS ANDERSON",
+      "cargo": "PREMEZCLADOR FITOSANITARIO"
+    },
+    {
+      "dni": "72751676",
+      "nombre": "ROJAS ALVA CRISTIAN FELIPE",
+      "cargo": "AUXILIAR DE GESTION HUMANA"
+    },
+    {
+      "dni": "72768392",
+      "nombre": "RODRIGUEZ ANGULO GEAN CRISTHIAN",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "72768433",
+      "nombre": "LOJE SALVATIERRA EDINSON JHOEL",
+      "cargo": "INSPECTOR DE SSOMA"
+    },
+    {
+      "dni": "72795195",
+      "nombre": "QUISPE ZERPA MARIA ELENA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "72799496",
+      "nombre": "VASQUEZ CARDENAS CRISTIAN OLIVER",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "72911037",
+      "nombre": "VASQUEZ COTRINA EVELYN RUVIT",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "72927884",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "73080081",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "73263585",
+      "nombre": "CASTILLO VALQUI JUAN DAVID",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "73479119",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "73632714",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "73949768",
+      "nombre": "HUAMAN RODRIGUEZ VICTOR",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "74037870",
+      "nombre": "CALDERON VILLANUEVA  MARIA DE LOS ANGELES",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "74078281",
+      "nombre": "DELFIN CONCEPCION YENNY PAOLA",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "74165083",
+      "nombre": "CASTILLO FABIAN RICARDO LEONCIO",
+      "cargo": "OPERADOR DE OSMOSIS"
+    },
+    {
+      "dni": "74291791",
+      "nombre": "LEON ALCANTARA JUNIOR JEANPIER",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "74292250",
+      "nombre": "VIGO QUITO JAIRO JEANPIER",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "74292254",
+      "nombre": "MORENO MANTILLA JAHAZIEL MOISES",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "74292710",
+      "nombre": "CHUQUIRUNA ESTACIO OMAR BRANDOLI",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "74317270",
+      "nombre": "PASTOR CUEVA SORAYDA ARACELY",
+      "cargo": "AUXILIAR DE FERTIRIEGO"
+    },
+    {
+      "dni": "74322877",
+      "nombre": "VALERIO GARCIA KLEISER MARUVI",
+      "cargo": "CALIBRADOR DE EQUIPOS FITOSANITARIOS"
+    },
+    {
+      "dni": "74419867",
+      "nombre": "VIGO GARCIA ALBERT ARMANDO",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "74466215",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "74532962",
+      "nombre": "GARCIA HORNA ZOILA FLOR DE MARIA",
+      "cargo": "ASISTENTE DE PRODUCCION"
+    },
+    {
+      "dni": "74574838",
+      "nombre": "PAREDES BURGOS EVELYN GIANELLA",
+      "cargo": "AUXILIAR DE FERTIRIEGO"
+    },
+    {
+      "dni": "74707167",
+      "nombre": "LLANOS MORALES RICHARD KENNETH LUCAS",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "74707189",
+      "nombre": "ROMERO CUSCO BRANDON JOSE",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "74713177",
+      "nombre": "ALFARO PLASENCIA YURICO ESTHER",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "74730349",
+      "nombre": "NUÑEZ SANCHEZ ROSALINDA ANABEL",
+      "cargo": "AUXILIAR DE FERTIRIEGO"
+    },
+    {
+      "dni": "74968381",
+      "nombre": "QUIROZ VEGA DARLIN JOEL",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "75023790",
+      "nombre": "BUENO VELEZMORO DEYSI ELIZABETH",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "75023865",
+      "nombre": "GONZALES TIRADO JOSE ALBERTO",
+      "cargo": "PREMEZCLADOR FITOSANITARIO"
+    },
+    {
+      "dni": "75054766",
+      "nombre": "TANDAYPAN POLO SUSANA",
+      "cargo": "EVALUADOR DE BIOMETRIA"
+    },
+    {
+      "dni": "75078526",
+      "nombre": "LOZADA PAJARES JOSE JULIAN",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "75078541",
+      "nombre": "LEON VARGAS DEYSI TATIANA",
+      "cargo": "ASISTENTE DE PRODUCCION"
+    },
+    {
+      "dni": "75079075",
+      "nombre": "FLORES QUITO GERSON STEWARD",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "75135560",
+      "nombre": "ROMERO ESCOBAL MARIA LUISA",
+      "cargo": "EVALUADOR DE BIOMETRIA"
+    },
+    {
+      "dni": "75162619",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "75501369",
+      "nombre": "CANTO HUAMAN GIAN PIERRE",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "75565198",
+      "nombre": "SANDOVAL MORALES HOOVER ALEXANDER",
+      "cargo": "REGADOR"
+    },
+    {
+      "dni": "75592884",
+      "nombre": "FERNANDEZ MARIN FIDEL CRUZ",
+      "cargo": "OPERADOR DE FILTRADO"
+    },
+    {
+      "dni": "75652746",
+      "nombre": "MORALES AYALA LUIS ENRIQUE",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "75652752",
+      "nombre": "ROJAS BRIONES MAICOL YECSOR",
+      "cargo": "OPERADOR DE MAQ. AGRICOLA"
+    },
+    {
+      "dni": "75825570",
+      "nombre": "AMAYA SANCHEZ FATIMA ALESSANDRA",
+      "cargo": "COORDINADORA DE ACOPIO"
+    },
+    {
+      "dni": "75843798",
+      "nombre": "HUACCHA MORILLO YOSMEL",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "75879013",
+      "nombre": "TINTINAPON HUAYAN KATTY MILAGROS",
+      "cargo": "AUXILIAR DE BIENESTAR SOCIAL"
+    },
+    {
+      "dni": "75993081",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "76140885",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "76203172",
+      "nombre": "BARRETO CHAPOÑAN SAMUEL MODESTO",
+      "cargo": "SUPERVISOR DE APLICACIONES"
+    },
+    {
+      "dni": "76337452",
+      "nombre": "GONZALES FLORIAN ALEJANDRA YSABEL",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "76463805",
+      "nombre": "ANGULO DIAZ MARIA ELENA",
+      "cargo": "SUPERVISOR DE ASEGURAMIENTO DE CALIDAD E INOCUIDAD"
+    },
+    {
+      "dni": "76505752",
+      "nombre": "DIAZ ARISMENDIZ MIGUEL ANGEL",
+      "cargo": "OPERARIO DE POZOS"
+    },
+    {
+      "dni": "76537917",
+      "nombre": "ASUNCION RUBIO ROXANA ESTHER",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    },
+    {
+      "dni": "76549497",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "76754739",
+      "nombre": "NARRO QUIROZ JHENIFFER LIZZETT",
+      "cargo": "AUXILIAR DE FERTIRIEGO"
+    },
+    {
+      "dni": "76769404",
+      "nombre": "PASTOR LAIZA SARAI SIORELA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "76879186",
+      "nombre": "PEREZ SANCHEZ JOSE ANTONIO",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "76949127",
+      "nombre": "AGUIRRE GARCIA JOSELITO MATIAS",
+      "cargo": "SUPERVISOR DE FITOSANIDAD"
+    },
+    {
+      "dni": "76962248",
+      "nombre": "BAUTISTA CASTILLO BRAYAN ALEXANDER",
+      "cargo": "OPERADOR MIP"
+    },
+    {
+      "dni": "76977945",
+      "nombre": "CASTRO SANCHEZ MARIA VALENTINA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "76988972",
+      "nombre": "VASQUEZ HUINGO JUNIOR ALEXANDER",
+      "cargo": "OPERADOR DE FILTRADO"
+    },
+    {
+      "dni": "77032583",
+      "nombre": "LARA SOLIS JHOVANNY PABLO",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "77056461",
+      "nombre": "ROLDAN PEREZ RITA MARIA ANTONIETA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "77069445",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "77161163",
+      "nombre": "GAMBOA CAMPOS ROGER ALEXANDER",
+      "cargo": "OPERADOR DE FILTRADO"
+    },
+    {
+      "dni": "77289202",
+      "nombre": "GONZALEZ ROMERO RONALDO SAUL",
+      "cargo": "OPERARIO DE POZOS"
+    },
+    {
+      "dni": "77340401",
+      "nombre": "TASILLA PEREZ MIGUEL ANGEL",
+      "cargo": "PREMEZCLADOR FITOSANITARIO"
+    },
+    {
+      "dni": "77418497",
+      "nombre": "DIAZ SOTO ROXANA",
+      "cargo": "EVALUADOR DE CALIDAD"
+    },
+    {
+      "dni": "77687218",
+      "nombre": "",
+      "cargo": "EMPLEADO"
+    },
+    {
+      "dni": "77704422",
+      "nombre": "HANCCO LEZAMA JEAN PAUL",
+      "cargo": "OPERADOR DE MAQ. FITOSANITARIO"
+    },
+    {
+      "dni": "77795510",
+      "nombre": "VERDE PINILLOS LUIS PABLITO",
+      "cargo": "AUXILIAR DE CAMPO"
+    },
+    {
+      "dni": "78199416",
+      "nombre": "MARTINEZ REYES WILSON ALFREDO",
+      "cargo": "SUPERVISOR DE ACOPIO"
+    },
+    {
+      "dni": "81547650",
+      "nombre": "VELASQUEZ ALIAGA KEYLI MILAGROS",
+      "cargo": "EVALUADOR FITOSANITARIO"
+    }
+  ]
+}

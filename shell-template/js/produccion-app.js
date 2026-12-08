@@ -76,6 +76,54 @@ function personDayHours(personRows) {
   return Math.round(sum * 1e3) / 1e3;
 }
 
+function personDayClocks(personRows) {
+  const pairs = [];
+  const seen = new Set();
+  personRows
+    .slice()
+    .sort((a, b) => (a.horaInicioMin ?? 9999) - (b.horaInicioMin ?? 9999))
+    .forEach((r) => {
+      const k = String(r.horaInicioKey || r.horaInicioTexto || "");
+      if (seen.has(k)) return;
+      seen.add(k);
+      pairs.push(`${r.horaInicioTexto || "—"}→${r.horaFinTexto || "—"}`);
+    });
+  return pairs.join(" · ") || "—";
+}
+
+function formatHoursShort(hours) {
+  if (hours == null || !Number.isFinite(hours) || hours <= 0) return "—";
+  return `${Math.round(hours * 100) / 100} h`;
+}
+
+function motivoNoCumplio(hours, clocks, sampleRows) {
+  const h = Number(hours);
+  const clocksTxt = clocks && clocks !== "—" ? clocks : "";
+  if (!Number.isFinite(h) || h <= 0) {
+    return clocksTxt
+      ? `Sin horas de pago · ${clocksTxt}`
+      : "Sin horas de pago registradas";
+  }
+  if (h + 0.05 < HOUR_BASE) {
+    const falta = Math.round((HOUR_BASE - h) * 100) / 100;
+    const base = `Solo ${formatHoursShort(h)} (faltan ${falta} h para 9.6)`;
+    if (sampleRows?.length === 1) {
+      const ini = sampleRows[0]?.horaInicioMin;
+      if (ini != null && ini >= 16 * 60) {
+        return `${base} · Aún no cierra tareo · ${clocksTxt || "—"}`;
+      }
+    }
+    return clocksTxt ? `${base} · ${clocksTxt}` : base;
+  }
+  const classified = classifyDayHours(h);
+  if (classified?.tip) {
+    return clocksTxt ? `${classified.tip} · ${clocksTxt}` : classified.tip;
+  }
+  return clocksTxt
+    ? `No llegó a 9.6 h · ${formatHoursShort(h)} · ${clocksTxt}`
+    : `No llegó a 9.6 h · ${formatHoursShort(h)}`;
+}
+
 function classifyPersonHours(hours) {
   const exact = matchExactHourStep(hours);
   const classified = classifyDayHours(hours);
@@ -153,7 +201,6 @@ function filteredRows() {
 }
 
 function buildAreaTable(rows) {
-  // person-day-area → hours
   const buckets = new Map();
 
   rows.forEach((row) => {
@@ -161,13 +208,16 @@ function buildAreaTable(rows) {
     const pk = personKey(row);
     const dk = dayKey(row);
     const key = `${area}||${pk}||${dk}`;
+    const dni = String(row.documento || row.codigoTrabajador || "").trim();
     const b = buckets.get(key) || {
       area,
       pk,
+      dni,
       nombre: String(row.trabajador || "").trim() || pk,
       rows: []
     };
     if (row.trabajador) b.nombre = String(row.trabajador).trim();
+    if (dni) b.dni = dni;
     b.rows.push(row);
     buckets.set(key, b);
   });
@@ -176,6 +226,7 @@ function buildAreaTable(rows) {
 
   buckets.forEach((b) => {
     const hours = personDayHours(b.rows);
+    const clocks = personDayClocks(b.rows);
     const { ok96, extra } = classifyPersonHours(hours);
     const area = b.area || "SIN AREA";
     const st = byArea.get(area) || {
@@ -184,18 +235,26 @@ function buildAreaTable(rows) {
       ok96: 0,
       extras: 0,
       noCumplio: 0,
-      detalleExtras: []
+      detalleExtras: [],
+      noCumplioDetalle: []
     };
-    // Una persona puede tener varios días: cuenta única + flags si ALGÚN día cumple
     if (!st._person) st._person = new Map();
     const prev = st._person.get(b.pk) || {
       nombre: b.nombre,
+      dni: b.dni || "",
       ok96: false,
       extra: null,
-      hours: 0
+      hours: 0,
+      clocks: "—",
+      sampleRows: []
     };
     if (b.nombre) prev.nombre = b.nombre;
-    if (hours >= (prev.hours || 0)) prev.hours = hours;
+    if (b.dni) prev.dni = b.dni;
+    if (hours >= (prev.hours || 0)) {
+      prev.hours = hours;
+      prev.clocks = clocks;
+      prev.sampleRows = b.rows;
+    }
     if (ok96) prev.ok96 = true;
     if (extra != null) prev.extra = extra;
     st._person.set(b.pk, prev);
@@ -208,10 +267,20 @@ function buildAreaTable(rows) {
     let extras = 0;
     let noCumplio = 0;
     const detalle = [];
+    const noDetalle = [];
     st._person.forEach((p) => {
       st.personas.add(p.nombre || "—");
       if (p.ok96) ok96 += 1;
-      else noCumplio += 1;
+      else {
+        noCumplio += 1;
+        noDetalle.push({
+          nombre: p.nombre || "—",
+          dni: p.dni || "—",
+          horas: formatHoursShort(p.hours),
+          horario: p.clocks || "—",
+          motivo: motivoNoCumplio(p.hours, p.clocks, p.sampleRows)
+        });
+      }
       if (p.extra != null) {
         extras += 1;
         const delta = Math.round((Number(p.extra) - HOUR_BASE) * 10) / 10;
@@ -223,13 +292,15 @@ function buildAreaTable(rows) {
       }
     });
     detalle.sort((a, b) => a.localeCompare(b, "es"));
+    noDetalle.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     table.push({
       area: st.area,
       personas: st._person.size,
       ok96,
       extras,
       noCumplio,
-      detalleExtras: detalle
+      detalleExtras: detalle,
+      noCumplioDetalle: noDetalle
     });
   });
 
@@ -280,6 +351,44 @@ function renderKpis(table) {
   if (e) e.textContent = fmt(extras);
 }
 
+function closeNoCumplioModal() {
+  const modal = $("modalAreaNoCumplio");
+  if (modal) modal.hidden = true;
+}
+
+function openNoCumplioModal(areaRow) {
+  const modal = $("modalAreaNoCumplio");
+  const title = $("areaNoCumplioTitle");
+  const hint = $("areaNoCumplioHint");
+  const body = $("areaNoCumplioBody");
+  const count = $("areaNoCumplioCount");
+  if (!modal || !body) return;
+
+  const list = areaRow?.noCumplioDetalle || [];
+  if (title) title.textContent = `No cumplió · ${areaRow.area}`;
+  if (hint) {
+    hint.textContent = list.length
+      ? `Personas de ${areaRow.area} que no completaron 9.6 h.`
+      : "No hay personas en esta área.";
+  }
+  if (count) count.textContent = `${fmt(list.length)} persona${list.length === 1 ? "" : "s"}`;
+
+  body.innerHTML = list.length
+    ? list
+        .map(
+          (p) => `<tr>
+            <td class="area-nc-nombre">${escapeHtml(p.nombre)}</td>
+            <td class="area-nc-dni">${escapeHtml(p.dni)}</td>
+            <td class="area-nc-horas">${escapeHtml(p.horas)}</td>
+            <td class="area-nc-motivo">${escapeHtml(p.motivo)}</td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" class="area-nc-empty">Sin registros</td></tr>`;
+
+  modal.hidden = false;
+}
+
 function renderTable(table) {
   const body = $("areaTableBody");
   const empty = $("areaEmpty");
@@ -296,17 +405,23 @@ function renderTable(table) {
   if (exportBtn) exportBtn.disabled = false;
 
   body.innerHTML = table
-    .map((row) => {
+    .map((row, idx) => {
       const detalle =
         row.detalleExtras.length > 0
           ? row.detalleExtras.map((d) => escapeHtml(d)).join("<br>")
           : "—";
+      const noCell =
+        row.noCumplio > 0
+          ? `<button type="button" class="area-no-btn" data-area-idx="${idx}" title="Ver detalle de no cumplió">
+              ${fmt(row.noCumplio)}
+            </button>`
+          : `<span class="area-no-zero">0</span>`;
       return `<tr>
         <td class="area-col-area"><strong>${escapeHtml(row.area)}</strong></td>
         <td class="area-col-num">${fmt(row.personas)}</td>
         <td class="area-col-num area-ok">${fmt(row.ok96)}</td>
         <td class="area-col-num area-extra">${fmt(row.extras)}</td>
-        <td class="area-col-num area-no">${fmt(row.noCumplio)}</td>
+        <td class="area-col-num area-no">${noCell}</td>
         <td class="area-col-extras">${detalle}</td>
       </tr>`;
     })
@@ -404,6 +519,32 @@ function bindFilters() {
   if (exportBtn && exportBtn.dataset.bound !== "1") {
     exportBtn.dataset.bound = "1";
     exportBtn.addEventListener("click", exportExcel);
+  }
+
+  const tableBody = $("areaTableBody");
+  if (tableBody && tableBody.dataset.bound !== "1") {
+    tableBody.dataset.bound = "1";
+    tableBody.addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".area-no-btn");
+      if (!btn) return;
+      const idx = Number(btn.dataset.areaIdx);
+      const row = state.table[idx];
+      if (!row || !row.noCumplio) return;
+      openNoCumplioModal(row);
+    });
+  }
+
+  const modal = $("modalAreaNoCumplio");
+  if (modal && modal.dataset.bound !== "1") {
+    modal.dataset.bound = "1";
+    modal.querySelectorAll("[data-close-modal='area-no-cumplio']").forEach((el) => {
+      el.addEventListener("click", closeNoCumplioModal);
+    });
+    const closeBtn = $("btnCloseAreaNoCumplio");
+    if (closeBtn) closeBtn.addEventListener("click", closeNoCumplioModal);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && modal && !modal.hidden) closeNoCumplioModal();
+    });
   }
 }
 
