@@ -1,6 +1,6 @@
 /** Horarios COSTO DE COSECHA por actividad. */
 
-import { HOUR_STEPS } from "./excel-parser.js?v=20261206h730";
+import { HOUR_STEPS } from "./excel-parser.js?v=20261208area1";
 
 /**
  * Jornada actual (todos los fundos):

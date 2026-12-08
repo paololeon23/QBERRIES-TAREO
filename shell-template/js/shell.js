@@ -6,7 +6,7 @@ const ROUTE_TITLES = {
   distribucion: "Distribución",
   historial: "Historial",
   recomendaciones: "Recomendaciones",
-  produccion: "Producción",
+  produccion: "Area tareos",
   "reporte-trabajadores": "Reporte de Trabajadores",
   "trabajadores-jarras": "Trabajadores Jarras",
   "unificacion-jarras": "Unificación de jarras"
@@ -81,12 +81,12 @@ function ensureProduccionNav() {
   link.className = "sidebar-nav-link";
   link.href = "#/produccion";
   link.dataset.route = "produccion";
-  link.dataset.sidebarTooltip = "Producción";
+  link.dataset.sidebarTooltip = "Area tareos";
   link.innerHTML = `
     <span class="sidebar-nav-link__icon" aria-hidden="true">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14v4"/><path d="M12 10v8"/><path d="M17 6v12"/></svg>
     </span>
-    <span class="sidebar-nav-link__text">Producción</span>`;
+    <span class="sidebar-nav-link__text">Area tareos</span>`;
   if (tareo?.nextSibling) panel.insertBefore(link, tareo.nextSibling);
   else panel.appendChild(link);
 }

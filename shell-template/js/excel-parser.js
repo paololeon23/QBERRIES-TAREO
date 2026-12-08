@@ -103,7 +103,7 @@ export function isExactAllowedHour(hours) {
   return matchExactHourStep(hours) != null;
 }
 
-/** Fallbacks 0-based: B/C/D, I, M, N, O, P, U, V/W, Y, AB/AC/AD/AE */
+/** Fallbacks 0-based: B/C/D, I, M, N, O, P, U, V/W, X, Y, AB/AC/AD/AE */
 const FALLBACK = {
   codigoTrabajador: 1, // B
   documento: 2, // C
@@ -117,12 +117,50 @@ const FALLBACK = {
   ceco: 20, // U
   codSupervisor: 21, // V
   supervisor: 22, // W
+  codigoGrupo: 23, // X — Código Grupo
   fecha: 24, // Y
   horaInicio: 27, // AB
   horaFin: 28, // AC
   totalHoras: 29, // AD
   horasPago: 30 // AE
 };
+
+/**
+ * Limpia Código Grupo → Área:
+ * SANIDAD II → SANIDAD · COSECHA 102 II → COSECHA · RIEGO 2 → RIEGO
+ */
+export function limpiarAreaGrupo(raw) {
+  let s = String(raw ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[_\-/.,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!s) return "SIN AREA";
+
+  s = s.replace(/\bCOSEHA\b/g, "COSECHA");
+  s = s.replace(/\bETAPA\s+[IVXLCDM0-9]+\b/g, " ");
+  s = s.replace(/\s+/g, " ").trim();
+
+  const tokens = s.split(" ").filter(Boolean);
+  const kept = [];
+  for (const token of tokens) {
+    if (/^\d+$/.test(token)) continue;
+    if (/^[IVXLCDM]+$/i.test(token) && token.length <= 6) continue;
+    if (token === "ETAPA") continue;
+    // COSECHA3 / RIEGO2 → palabra base
+    let clean = token.replace(/^(\D+?)\d+$/, "$1");
+    if (clean === token) clean = token.replace(/^\d+(\D+)$/, "$1");
+    clean = clean.replace(/\d+/g, "");
+    if (!clean) continue;
+    if (/^[IVXLCDM]+$/i.test(clean) && clean.length <= 6) continue;
+    kept.push(clean);
+  }
+
+  const out = kept.join(" ").replace(/\s+/g, " ").trim();
+  return out || "SIN AREA";
+}
 
 function normHeader(value) {
   return String(value ?? "")
@@ -422,6 +460,7 @@ function mapHeaders(headerRow) {
     lote: -1,
     variedad: -1,
     ceco: -1,
+    codigoGrupo: -1,
     fecha: -1,
     horaInicio: -1,
     horaFin: -1,
@@ -608,6 +647,19 @@ function mapHeaders(headerRow) {
       mapping.ceco = index;
     }
 
+    // Código Grupo (columna X) — área operativa
+    if (
+      mapping.codigoGrupo < 0 &&
+      (h === "codigo grupo" ||
+        h === "cod grupo" ||
+        h === "codigo de grupo" ||
+        h === "grupo" ||
+        (h.includes("codigo") && h.includes("grupo")) ||
+        (h.includes("cod") && h.includes("grupo")))
+    ) {
+      mapping.codigoGrupo = index;
+    }
+
     // Fecha (no confundir con fecha dentro de hora inicio/fin)
     if (scoreMatch(h, ["fecha", "fecha tareo", "fecha labor", "fecha trabajo"], ["fecha"], ["hora"])) {
       let score = 50;
@@ -716,6 +768,7 @@ function mapHeaders(headerRow) {
   if (mapping.ceco < 0) mapping.ceco = FALLBACK.ceco;
   if (mapping.supervisor < 0) mapping.supervisor = FALLBACK.supervisor;
   if (mapping.codSupervisor < 0) mapping.codSupervisor = FALLBACK.codSupervisor;
+  if (mapping.codigoGrupo < 0) mapping.codigoGrupo = FALLBACK.codigoGrupo;
   if (mapping.fecha < 0) mapping.fecha = FALLBACK.fecha;
   if (mapping.horaInicio < 0) mapping.horaInicio = FALLBACK.horaInicio;
   if (mapping.horaFin < 0) mapping.horaFin = FALLBACK.horaFin;
@@ -738,6 +791,7 @@ function rowHasAnyMappedData(sheet, r, mapping) {
     mapping.modulo,
     mapping.lote,
     mapping.ceco,
+    mapping.codigoGrupo,
     mapping.fecha,
     mapping.horaInicio,
     mapping.horaFin,
@@ -813,6 +867,8 @@ export function parseExcelBuffer(buffer, fileName = "archivo.xlsx") {
     const macroPartida = cleanText(readSheetCell(sheet, r, mapping.macroPartida));
     const actividad = cleanText(readSheetCell(sheet, r, mapping.actividad));
     const ceco = cleanText(readSheetCell(sheet, r, mapping.ceco));
+    const codigoGrupo = cleanText(readSheetCell(sheet, r, mapping.codigoGrupo));
+    const area = limpiarAreaGrupo(codigoGrupo);
     const esCostoCosecha = isCostoCosechaMacro(macroPartida);
     if (esCostoCosecha) costoCosechaCount += 1;
     else otherMacroCount += 1;
@@ -873,6 +929,8 @@ export function parseExcelBuffer(buffer, fileName = "archivo.xlsx") {
       lote: cleanText(readSheetCell(sheet, r, mapping.lote)),
       variedad: cleanText(readSheetCell(sheet, r, mapping.variedad)),
       ceco,
+      codigoGrupo,
+      area,
       fecha,
       fechaSerial,
       horaInicioKey,

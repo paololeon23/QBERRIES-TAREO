@@ -6,7 +6,7 @@ import {
   isActividadHorarioNuevo,
   horarioResumenHint
 } from "./horarios-cosecha.js?v=20261207estiba0730";
-import { classifyDayHours, matchExactHourStep, HOUR_BASE } from "./excel-parser.js?v=20261206h730";
+import { classifyDayHours, matchExactHourStep, HOUR_BASE } from "./excel-parser.js?v=20261208area1";
 import { normNombreKpi } from "./validacion-kpi.js?v=20261206sup1";
 
 const EQUIPO_KEYS = ["COSECHA", "SCANER", "SUPERVISOR DE COSECHA"];

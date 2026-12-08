@@ -1,6 +1,6 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
-import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261206h730";
+import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261208area1";
 import { validateDataset } from "./validacion-rules.js?v=20261206sup1";
 import {
   isFillingTareoFilters,

@@ -293,8 +293,8 @@
 }
 
 .dist-mini__persona {
-  width: 58% !important;
-  min-width: 20rem;
+  width: 46% !important;
+  min-width: 12rem;
   text-align: left !important;
   white-space: nowrap !important;
   overflow: hidden;
@@ -308,28 +308,38 @@
 }
 
 .dist-mini__horario {
-  width: 13% !important;
+  width: 22% !important;
   white-space: nowrap !important;
 }
 
 .dist-mini__horas {
-  width: 8% !important;
+  width: 9% !important;
   white-space: nowrap !important;
 }
 
 .dist-mini__estado {
-  width: 13% !important;
+  width: 7.2rem !important;
+  min-width: 7.2rem !important;
+  max-width: 7.2rem !important;
   white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  padding-left: 0.28rem !important;
+  padding-right: 0.28rem !important;
 }
 
 .dist-mini__extras {
   width: 8% !important;
+  min-width: 4.2rem;
   white-space: nowrap !important;
 }
 
 .dist-mini__estado .dist-table__status {
+  display: inline-block;
   font-size: 0.58rem;
-  padding: 0.12rem 0.32rem;
+  padding: 0.14rem 0.36rem;
+  white-space: nowrap;
+  max-width: none;
 }
 
 .dist-mini td strong {

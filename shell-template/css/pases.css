@@ -390,10 +390,10 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 0.9rem;
-  border: 1px solid var(--color-border-soft);
+  border-radius: 0.35rem;
+  border: 1.5px solid #145a34;
   background: #fff;
-  box-shadow: var(--color-shadow-xs);
+  box-shadow: none;
 }
 
 .pases-table-wrap {
@@ -407,30 +407,37 @@
 .pases-table {
   width: 100%;
   border-collapse: collapse;
+  border-spacing: 0;
   min-width: 720px;
   font-size: var(--font-size-sm);
+  border: 1px solid #145a34;
 }
 
 .pases-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 0.75rem 0.85rem;
+  padding: 0.7rem 0.75rem;
   text-align: left;
   font-size: 0.7rem;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #fff;
   background: #145a34;
-  border-bottom: 1px solid #0f4528;
+  border: 1px solid #0f4528;
 }
 
 .pases-table td {
-  padding: 0.75rem 0.85rem;
+  padding: 0.65rem 0.75rem;
   vertical-align: top;
-  border-bottom: 1px solid #eef4f0;
+  border: 1px solid #c8ddd0;
   color: var(--color-text-primary);
+  background: #fff;
+}
+
+.pases-table tbody tr:nth-child(even) td {
+  background: #f7fbf8;
 }
 
 .pases-table__row {

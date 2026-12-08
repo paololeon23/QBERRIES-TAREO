@@ -6,7 +6,7 @@ import {
   HOURS_LABEL,
   HOUR_BASE,
   isNombreTrabajadorVacio
-} from "./excel-parser.js?v=20261206h730";
+} from "./excel-parser.js?v=20261208area1";
 import {
   ACTIVIDADES_HORARIO_NUEVO,
   isActividadHorarioNuevo,

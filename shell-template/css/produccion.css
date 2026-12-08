@@ -169,3 +169,100 @@
   font-size: 0.78rem;
   color: #6b7280;
 }
+
+/* ——— Area tareos ——— */
+.area-tareos .pases-kpis {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.area-tareos .pases-table-shell {
+  border-radius: 0.35rem;
+  border: 1.5px solid #145a34;
+  box-shadow: none;
+  background: #fff;
+}
+
+.area-tareos-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  border-spacing: 0;
+  border: 1.5px solid #145a34;
+  background: #fff;
+}
+
+.area-tareos-table thead th {
+  white-space: nowrap;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 800;
+  background: #145a34;
+  color: #fff;
+  border: 1px solid #0f4528;
+  padding: 0.7rem 0.75rem;
+  text-align: center;
+}
+
+.area-tareos-table thead th.area-col-area,
+.area-tareos-table thead th.area-col-extras {
+  text-align: left;
+}
+
+.area-tareos-table tbody td {
+  vertical-align: middle;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #c8ddd0;
+  font-size: 0.9rem;
+  color: #1f2937;
+  background: #fff;
+}
+
+.area-tareos-table tbody tr:nth-child(even) td {
+  background: #f7fbf8;
+}
+
+.area-tareos-table tbody tr:hover td {
+  background: #eef7f1;
+}
+
+.area-col-area {
+  min-width: 9rem;
+  font-weight: 800;
+  color: #145a34;
+  text-align: left;
+}
+
+.area-col-num {
+  width: 7rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.area-col-extras {
+  min-width: 14rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #374151;
+  text-align: left;
+}
+
+.area-ok {
+  color: #15803d;
+}
+
+.area-extra {
+  color: #92400e;
+  background: #fff8e7 !important;
+}
+
+.area-no {
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .area-tareos .pases-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
