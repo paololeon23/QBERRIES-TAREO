@@ -94,41 +94,64 @@
   text-underline-offset: 2px;
 }
 
-.dist-table-shell {
+.dist-table-shell,
+.pases-table-shell.dist-table-shell {
   min-height: 18rem;
+  padding: 0;
+  /* Un solo marco: evita franja blanca arriba/izquierda */
+  overflow: hidden;
+  border: 1.5px solid #145a34;
+  border-radius: 0.35rem;
 }
 
-.dist-table-wrap {
+.dist-table-wrap,
+.pases-table-wrap.dist-table-wrap {
   max-height: min(58vh, 32rem);
   overflow: auto;
   overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
 }
 
-.dist-table {
+.dist-table,
+.pases-table.dist-table {
   width: 100%;
   min-width: 920px;
-  border-collapse: collapse;
+  border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  border: 1.5px solid #145a34;
+  /* Sin borde propio: el shell ya lo trae (quita el “hueco”) */
+  border: none;
+  margin: 0;
 }
 
-.dist-table > thead > tr > th {
+.dist-table > thead > tr > th,
+.pases-table.dist-table thead th {
   position: sticky;
   top: 0;
   z-index: 3;
   font-family: var(--font-family-display);
-  font-size: 0.65rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-align: center;
   color: #ffffff;
   background: #145a34;
-  border: 1px solid #0f4528;
+  border: none;
+  border-bottom: 1px solid #0f4528;
+  border-right: 1px solid #0f4528;
   vertical-align: middle;
-  padding: 0.4rem 0.35rem;
+  line-height: 1.35;
+  padding: 0.55rem 0.45rem;
   box-shadow: none;
+}
+
+.dist-table > thead > tr > th:last-child,
+.pases-table.dist-table thead th:last-child {
+  border-right: none;
 }
 
 .dist-table > thead > tr > th.dist-table__num {
@@ -140,9 +163,19 @@
   vertical-align: middle;
   text-align: center;
   color: var(--color-text-primary);
-  padding: 0.32rem 0.35rem;
-  border: 1px solid #c8ddd0;
+  padding: 0.4rem 0.4rem;
+  border: none;
+  border-bottom: 1px solid #c8ddd0;
+  border-right: 1px solid #c8ddd0;
   background: #fff;
+}
+
+.dist-table > tbody > tr > td:last-child {
+  border-right: none;
+}
+
+.dist-table > tbody > tr:last-child > td {
+  border-bottom: none;
 }
 
 .dist-table > tbody > tr:nth-child(even) > td {

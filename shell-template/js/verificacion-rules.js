@@ -1,16 +1,19 @@
 /**
- * Cruce de bases: DNI (8 dígitos) + Fecha + horarios Agri↔Molinete.
+ * Cruce: Asistencia App (Detalle) + CAS + Almuerzo + Jarras.
+ * DNI (8) + Fecha. Asistencia es la base central (como era Agri).
  *
- * Horario (observación si no cumple):
- * - Entrada: Molinete ≤ Agri, diferencia 0–20 min (Agri nunca antes que Molinete)
- * - Salida: Molinete ≥ Agri, diferencia 0–20 min
+ * Horario App ↔ CAS (±20 min):
+ * - Entrada: CAS ≤ App
+ * - Salida: CAS ≥ App (ej. App 18:06 → CAS 18:06–18:26)
  */
 
 import {
   formatMinutesClock,
   formatHoraTotal,
-  HORA_TOTAL_BASE
-} from "./verificacion-parser.js?v=20261208cruce19";
+  HORA_TOTAL_BASE,
+  normalizeAreaGrupo,
+  AREAS_ASISTENCIA
+} from "./verificacion-parser.js?v=20261209miss1";
 
 const TOL_MIN = 20;
 const AM_STARTS = new Set([6 * 60 + 30, 7 * 60 + 30]); // 06:30 · 07:30 (van juntos)
@@ -142,15 +145,13 @@ function checkAgriTurnosDia(agriP) {
   if (turns.length) {
     const first = turns[0];
     if (first.ini != null && !AM_STARTS.has(first.ini) && first.ini < 12 * 60) {
-      avisos.push(
-        `Agri inicio ${formatMinutesClock(first.ini)} no es 06:30 ni 07:30`
-      );
+      avisos.push(`Ini ${formatMinutesClock(first.ini)}`);
     }
     if (!am && turns.some((t) => t.ini < 12 * 60)) {
-      avisos.push("Agri mañana debe ser 06:30→12:00 o 07:30→12:00");
+      avisos.push("Mañana ≠ 06:30/07:30→12:00");
     }
     if (turns.some((t) => t.ini >= 12 * 60) && !pm) {
-      avisos.push("Agri tarde debe ser 13:00→18:06 (o extra)");
+      avisos.push("Tarde ≠ 13:00→18:06");
     }
   }
 
@@ -160,9 +161,7 @@ function checkAgriTurnosDia(agriP) {
       agriP.horaTotal = "9.6";
       agriP.horaTotalNum = HORA_TOTAL_BASE;
     } else if (am && pm && Math.abs(total - HORA_TOTAL_BASE) > 0.15) {
-      avisos.push(
-        `Hora total ${formatHoraTotal(total)} h (esperado 9.6 con mañana+tarde)`
-      );
+      avisos.push(`Total ${formatHoraTotal(total)} ≠ 9.6`);
     }
   }
 
@@ -183,43 +182,27 @@ export function checkHorarioAgriMolinete(agriP, molP) {
   const mIni = molP.horaEntradaMin;
   const mFin = molP.horaSalidaMin;
 
-  // Marcajes vacíos = observación (no marcó en molinete / falta reloj)
-  if (mIni == null) {
-    avisos.push("CAS sin H.ENTRADA");
-  }
-  if (mFin == null) {
-    avisos.push("CAS sin H.SALIDA");
-  }
-  if (aIni == null) {
-    avisos.push("Agri sin hora de inicio");
-  }
-  if (aFin == null) {
-    avisos.push("Agri sin hora de fin");
-  }
+  // Vacío / ± ±20 min — textos cortos para captura
+  if (mIni == null) avisos.push("CAS sin entrada");
+  if (mFin == null) avisos.push("CAS sin salida");
+  if (aIni == null) avisos.push("Asistencia sin inicio");
+  if (aFin == null) avisos.push("Asistencia sin fin");
 
   if (aIni != null && mIni != null) {
     const gap = aIni - mIni;
     if (gap < 0) {
-      avisos.push(
-        `Entrada: Agri ${formatMinutesClock(aIni)} antes que CAS ${formatMinutesClock(mIni)}`
-      );
+      avisos.push(`Ini Asis. ${formatMinutesClock(aIni)} < CAS ${formatMinutesClock(mIni)}`);
     } else if (gap > TOL_MIN) {
-      avisos.push(
-        `Entrada: Agri ${formatMinutesClock(aIni)} vs CAS ${formatMinutesClock(mIni)} (>+${TOL_MIN} min)`
-      );
+      avisos.push(`Ini +${gap} min`);
     }
   }
 
   if (aFin != null && mFin != null) {
     const gap = mFin - aFin;
     if (gap < 0) {
-      avisos.push(
-        `Salida: CAS ${formatMinutesClock(mFin)} antes que Agri ${formatMinutesClock(aFin)}`
-      );
+      avisos.push(`Fin CAS ${formatMinutesClock(mFin)} < Asis. ${formatMinutesClock(aFin)}`);
     } else if (gap > TOL_MIN) {
-      avisos.push(
-        `Salida: CAS ${formatMinutesClock(mFin)} vs Agri ${formatMinutesClock(aFin)} (>+${TOL_MIN} min)`
-      );
+      avisos.push(`Fin +${gap} min`);
     }
   }
 
@@ -227,8 +210,9 @@ export function checkHorarioAgriMolinete(agriP, molP) {
 }
 
 /**
- * @param {{ agri, molinete, almuerzo?, jarras? }} parsed
- * @param {{ empleadosDnis?: Set<string>|string[] }} [options]
+ * @param {{ agri, molinete, almuerzo?, jarras?, horas? }} parsed
+ *        horas = Reporte de Horas (ayer+hoy) solo para ubicar supervisor/fundo/actividad
+ * @param {{ empleadosDnis?: Set<string>|string[], empleadosByDni?: Map<string, {nombre?: string, cargo?: string, area?: string}> }} [options]
  *        Empleados (staff): Supervisor = EMPLEADO · Fundo = LICAPA
  */
 export function runCruce(parsed, options = {}) {
@@ -236,6 +220,7 @@ export function runCruce(parsed, options = {}) {
   const mol = parsed.molinete?.people || [];
   const alm = parsed.almuerzo?.people || [];
   const jar = parsed.jarras?.people || [];
+  const horas = parsed.horas?.people || [];
   const empleadosDnis =
     options.empleadosDnis instanceof Set
       ? options.empleadosDnis
@@ -244,10 +229,23 @@ export function runCruce(parsed, options = {}) {
             .map((d) => String(d || "").replace(/\D/g, ""))
             .filter((d) => d.length === 8)
         );
+  const empleadosByDni =
+    options.empleadosByDni instanceof Map
+      ? options.empleadosByDni
+      : new Map(Object.entries(options.empleadosByDni || {}));
+  const catNombre = (dni) => {
+    const p = empleadosByDni.get(String(dni || ""));
+    return p?.nombre && !/^\d+$/.test(p.nombre) ? p.nombre : "";
+  };
+  const catArea = (dni) => {
+    const p = empleadosByDni.get(String(dni || ""));
+    return p?.area ? String(p.area).trim() : "";
+  };
 
   const fechaCruce = pickFechaCruce(parsed);
   const fechaAyer = fechaCruce ? prevFecha(fechaCruce) : null;
   const agriAll = indexByKey(agri);
+  const horasAll = indexByKey(horas);
   const agriByDni = indexByDni(agri, fechaCruce);
   const molByDni = indexByDni(mol, fechaCruce);
   const almByDni = indexByDni(alm, fechaCruce);
@@ -273,17 +271,26 @@ export function runCruce(parsed, options = {}) {
     dni && fechaCruce ? agriAll.get(`${dni}|${fechaCruce}`) : null;
   const agriAyer = (dni) =>
     dni && fechaAyer ? agriAll.get(`${dni}|${fechaAyer}`) : null;
+  const horasHoy = (dni) =>
+    dni && fechaCruce ? horasAll.get(`${dni}|${fechaCruce}`) : null;
+  const horasAyer = (dni) =>
+    dni && fechaAyer ? horasAll.get(`${dni}|${fechaAyer}`) : null;
 
   const enrich = (dni, fallback = {}) => {
     const aHoy = agriHoy(dni);
     const aPrev = agriAyer(dni);
+    const hHoy = horasHoy(dni);
+    const hPrev = horasAyer(dni);
     const a = aHoy || (dni ? agriByDni.get(dni) : null);
     const m = dni ? molByDni.get(dni) : null;
     const l = dni ? almByDni.get(dni) : null;
     const j = dni ? jarByDni.get(dni) : null;
     const nombre =
+      catNombre(dni) ||
       (aHoy?.trabajador && !/^\d+$/.test(aHoy.trabajador) ? aHoy.trabajador : null) ||
       (a?.trabajador && !/^\d+$/.test(a.trabajador) ? a.trabajador : null) ||
+      (hHoy?.trabajador && !/^\d+$/.test(hHoy.trabajador) ? hHoy.trabajador : null) ||
+      (hPrev?.trabajador && !/^\d+$/.test(hPrev.trabajador) ? hPrev.trabajador : null) ||
       (m?.trabajador && !/^\d+$/.test(m.trabajador) ? m.trabajador : null) ||
       l?.trabajador ||
       j?.trabajador ||
@@ -291,30 +298,58 @@ export function runCruce(parsed, options = {}) {
       "—";
     const actividad =
       (aHoy?.actividad && String(aHoy.actividad).trim()) ||
+      (hHoy?.actividad && String(hHoy.actividad).trim()) ||
       (aPrev?.actividad && String(aPrev.actividad).trim()) ||
+      (hPrev?.actividad && String(hPrev.actividad).trim()) ||
       (fallback.actividad && String(fallback.actividad).trim()) ||
       "—";
+    const areaRaw =
+      normalizeAreaGrupo(aHoy?.grupo || aHoy?.area || "") ||
+      normalizeAreaGrupo(aPrev?.grupo || aPrev?.area || "") ||
+      normalizeAreaGrupo(hHoy?.grupo || hHoy?.area || "") ||
+      normalizeAreaGrupo(hPrev?.grupo || hPrev?.area || "") ||
+      normalizeAreaGrupo(fallback.grupo || fallback.area || "") ||
+      catArea(dni);
+    const area = areaRaw || "—";
     // Staff / empleados del listado: no van como obrero de campo
     if (isEmpleado(dni)) {
       return {
-        trabajador: nombre,
+        trabajador: catNombre(dni) || nombre,
         supervisor: "EMPLEADO",
         fundo: "LICAPA",
-        actividad
+        actividad,
+        area: catArea(dni) || area,
+        ayerHint: null
       };
     }
-    // Supervisor / fundo / actividad: hoy → si falta, tareo de ayer
+    // Supervisor / fundo: Asistencia hoy → Horas hoy → Asistencia ayer → Horas ayer
     const supervisor =
       (validSupName(aHoy?.supervisor) ? aHoy.supervisor : null) ||
+      (validSupName(hHoy?.supervisor) ? hHoy.supervisor : null) ||
       (validSupName(aPrev?.supervisor) ? aPrev.supervisor : null) ||
+      (validSupName(hPrev?.supervisor) ? hPrev.supervisor : null) ||
       (validSupName(fallback.supervisor) ? fallback.supervisor : null) ||
       "—";
-    const fundo =
+    const fundoRaw =
       (aHoy?.fundo && String(aHoy.fundo).trim()) ||
+      (hHoy?.fundo && String(hHoy.fundo).trim()) ||
       (aPrev?.fundo && String(aPrev.fundo).trim()) ||
+      (hPrev?.fundo && String(hPrev.fundo).trim()) ||
       (fallback.fundo && String(fallback.fundo).trim()) ||
-      "—";
-    return { trabajador: nombre, supervisor, fundo, actividad };
+      "";
+    const fundo =
+      fundoRaw && fundoRaw !== "—" && fundoRaw !== "-" ? fundoRaw : "—";
+    const ayerSrc = aPrev || hPrev;
+    const ayerHint = ayerSrc
+      ? [
+          ayerSrc.supervisor && validSupName(ayerSrc.supervisor) ? ayerSrc.supervisor : null,
+          ayerSrc.fundo || null,
+          ayerSrc.actividad || null
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
+    return { trabajador: nombre, supervisor, fundo, actividad, area, ayerHint };
   };
 
   const inconsistencias = [];
@@ -339,6 +374,7 @@ export function runCruce(parsed, options = {}) {
       supervisor: extra.supervisor,
       fundo: extra.fundo,
       actividad: extra.actividad,
+      area: extra.area,
       horaTotal: clocks.horaTotal || item.horaTotal || "—",
       ...clocks
     });
@@ -353,38 +389,38 @@ export function runCruce(parsed, options = {}) {
       fundo: p.fundo || "—",
       fecha: p.fecha || fechaCruce || "—",
       base: p.base,
-      detalle: "DNI inválido (debe tener 8 dígitos)",
+      detalle: "DNI inválido",
       tipo: "dni"
     });
   });
 
-  // FUNDAMENTAL: Molinete con inicio/entrada y SIN Agri Tracer
+  // CAS con marcaje y SIN tareo (NO incluye empleados del listado 35)
   molMap.forEach((p, key) => {
     if (!p.dni) return;
+    if (isEmpleado(p.dni)) return;
     if (agriMap.has(key)) return;
-    const inAgriAny = [...agriAll.keys()].some((k) => k.startsWith(`${p.dni}|`));
+    const inAsistAny = [...agriAll.keys()].some((k) => k.startsWith(`${p.dni}|`));
     const molIni =
       p.horaEntradaMin != null
         ? formatMinutesClock(p.horaEntradaMin)
         : p.horaEntradaTexto || "—";
-    const molFin =
-      p.horaSalidaMin != null
-        ? formatMinutesClock(p.horaSalidaMin)
-        : p.horaSalidaTexto || "—";
+    const extraPre = enrich(p.dni, p);
+    let detalle = inAsistAny ? `CAS ${molIni} · fecha ≠` : `CAS ${molIni} · sin tareo`;
+    if (extraPre.ayerHint) detalle += ` · ayer ${extraPre.ayerHint}`;
     push(inconsistencias, {
       dni: p.dni,
       trabajador: p.trabajador || "—",
       fecha: p.fecha || fechaCruce || "—",
       base: "CAS",
-      detalle: inAgriAny
-        ? `CAS ini ${molIni} · fecha no coincide en Agri`
-        : `CAS ini ${molIni} · sin tareo Agri`,
+      detalle,
       tipo: "molinete-sin-agri"
     });
   });
 
+  // Tareo sin CAS (obreros; empleados van a su pestaña)
   agriMap.forEach((p, key) => {
     if (!p.dni) return;
+    if (isEmpleado(p.dni)) return;
     if (!molMap.has(key)) {
       push(inconsistencias, {
         dni: p.dni,
@@ -392,30 +428,75 @@ export function runCruce(parsed, options = {}) {
         supervisor: p.supervisor || "—",
         fundo: p.fundo || "—",
         fecha: p.fecha || fechaCruce || "—",
-        base: "Agri Tracer",
-        detalle: "Agri sin CAS",
+        base: "Tareo",
+        detalle: "Tareo sin CAS",
         tipo: "agri-sin-molinete"
       });
     }
   });
 
+  // Empleados (35): arriba los que marcaron CAS · abajo los que NO marcaron CAS
+  empleadosDnis.forEach((dni) => {
+    if (!dni || !fechaCruce) return;
+    const key = `${dni}|${fechaCruce}`;
+    const molP = molMap.get(key);
+    const agriP = agriMap.get(key);
+    const h = horasHoy(dni) || horasAyer(dni);
+    const nombreEmp =
+      catNombre(dni) ||
+      molP?.trabajador ||
+      agriP?.trabajador ||
+      h?.trabajador ||
+      "—";
+    if (molP) {
+      const molIni =
+        molP.horaEntradaMin != null
+          ? formatMinutesClock(molP.horaEntradaMin)
+          : molP.horaEntradaTexto || "—";
+      const molFin =
+        molP.horaSalidaMin != null
+          ? formatMinutesClock(molP.horaSalidaMin)
+          : molP.horaSalidaTexto || "—";
+      push(inconsistencias, {
+        dni,
+        trabajador: nombreEmp,
+        fecha: fechaCruce,
+        base: "Empleado",
+        detalle: `Marcó CAS · ${molIni}–${molFin}`,
+        tipo: "empleado-marco-cas"
+      });
+      return;
+    }
+    push(inconsistencias, {
+      dni,
+      trabajador: nombreEmp,
+      fecha: fechaCruce,
+      base: "Empleado",
+      detalle: agriP ? "No marcó CAS · sí tareo" : "No marcó CAS",
+      tipo: "empleado-sin-cas"
+    });
+  });
+
+  // Jarras: cruce vs Asistencia (día)
   jarMap.forEach((p, key) => {
     if (!p.dni) return;
-    if (!agriMap.has(key) && !agriAll.has(key)) {
-      const inAgriDni = [...agriAll.keys()].some((k) => k.startsWith(`${p.dni}|`));
+    const inAsist =
+      agriMap.has(key) ||
+      agriAll.has(key) ||
+      [...agriMap.keys()].some((k) => k.startsWith(`${p.dni}|`));
+    if (!inAsist) {
       push(inconsistencias, {
         dni: p.dni,
         trabajador: p.trabajador || "—",
         fecha: p.fecha || fechaCruce || "—",
         base: "Jarras",
-        detalle: inAgriDni
-          ? "Tiene jarras y no está tareado en Agri Tracer esa fecha"
-          : "Tiene jarras y no está tareado en Agri Tracer",
+        detalle: "Jarras sin tareo / Asistencia",
         tipo: "jarras"
       });
     }
   });
 
+  // Almuerzo: cruce vs Asistencia
   almMap.forEach((p) => {
     if (!p.dni) return;
     const agriKey = `${p.dni}|${p.fecha || fechaCruce || ""}`;
@@ -429,20 +510,20 @@ export function runCruce(parsed, options = {}) {
         trabajador: p.trabajador || "—",
         fecha: p.fecha || fechaCruce || "—",
         base: "Almuerzo",
-        detalle: "Pidió almuerzo y no está tareado en Agri Tracer",
+        detalle: "Almuerzo sin tareo / Asistencia",
         tipo: "almuerzo"
       });
     }
   });
 
-  // Observaciones: horario Agri↔Molinete + turnos Agri (06:30/07:30 + 13:00→18:06 = 9.6)
+  // Observaciones App ↔ CAS (±20 min)
   agriMap.forEach((p, key) => {
     if (!p.dni) return;
     const molP = molMap.get(key);
     if (!molP) return;
     const { avisos: avisosMol } = checkHorarioAgriMolinete(p, molP);
     const avisosAgri = checkAgriTurnosDia(p);
-    const avisos = [...avisosMol, ...avisosAgri];
+    const avisos = [...avisosMol, ...avisosAgri].slice(0, 2);
     if (!avisos.length) return;
     push(observaciones, {
       dni: p.dni,
@@ -480,29 +561,57 @@ export function runCruce(parsed, options = {}) {
       supervisor: extra.supervisor,
       fundo: extra.fundo,
       actividad: extra.actividad,
+      area: extra.area,
       fecha: p.fecha || fechaCruce || "—",
-      base: "Agri · CAS",
-      detalle: ok
-        ? "Conforme Agri ↔ CAS"
-        : "Conforme; revisar horario",
+      base: "Asistencia · CAS",
+      detalle: ok ? "OK" : "OK · obs.",
       tipo: ok ? "ok" : "ok-obs",
       ...clocks
     });
   });
 
-  const fundosSet = new Set(agriDay.map((p) => p.fundo).filter(Boolean));
+  const cleanFundo = (f) => {
+    const s = String(f || "").trim();
+    if (!s || s === "—" || s === "-" || s === "–") return "";
+    return s;
+  };
+  const fundosSet = new Set();
+  agriDay.forEach((p) => {
+    const f = cleanFundo(p.fundo);
+    if (f) fundosSet.add(f);
+  });
   if ([...empleadosDnis].some((d) => agriByDni.has(d) || molByDni.has(d))) {
     fundosSet.add("LICAPA");
   }
+  [...horas, ...inconsistencias, ...observaciones].forEach((p) => {
+    const f = cleanFundo(p.fundo);
+    if (f) fundosSet.add(f);
+  });
   const fundos = [...fundosSet].sort((a, b) => a.localeCompare(b, "es"));
   const actividadesSet = new Set(
-    [...agriDay, ...agri.filter((p) => p.fecha === fechaAyer)]
+    [...agriDay, ...agri.filter((p) => p.fecha === fechaAyer), ...horas]
       .map((p) => p.actividad)
-      .filter(Boolean)
+      .filter((a) => a && String(a).trim() && String(a).trim() !== "—")
   );
   const actividades = [...actividadesSet].sort((a, b) => a.localeCompare(b, "es"));
+  // Área: Asistencia GRUPO + Reporte de Horas (Código Grupo), solo cortas
+  const areasSet = new Set();
+  [...agri, ...horas].forEach((p) => {
+    const a = normalizeAreaGrupo(p.grupo || p.area || "");
+    if (a && AREAS_ASISTENCIA.includes(a)) areasSet.add(a);
+  });
+  const areas = AREAS_ASISTENCIA.filter((a) => areasSet.has(a));
+  // Supervisor filtro: solo los que aparecen en errores / observaciones (no todos)
+  const supervisoresSet = new Set();
+  [...inconsistencias, ...observaciones].forEach((p) => {
+    const s = String(p.supervisor || "").trim();
+    if (!s || s === "—" || s === "-" || s.toUpperCase() === "EMPLEADO") return;
+    supervisoresSet.add(s);
+  });
+  const supervisores = [...supervisoresSet].sort((a, b) => a.localeCompare(b, "es"));
 
   const byRow = (a, b) =>
+    String(a.area || "").localeCompare(String(b.area || ""), "es") ||
     String(a.fundo || "").localeCompare(String(b.fundo || ""), "es") ||
     String(a.actividad || "").localeCompare(String(b.actividad || ""), "es") ||
     String(a.supervisor || "").localeCompare(String(b.supervisor || ""), "es") ||
@@ -510,38 +619,70 @@ export function runCruce(parsed, options = {}) {
     String(a.dni || "").localeCompare(String(b.dni || ""));
 
   inconsistencias.sort((a, b) => {
-    const rank = (t) => (t === "molinete-sin-agri" ? 0 : t === "agri-sin-molinete" ? 1 : 2);
+    const rank = (t) =>
+      t === "molinete-sin-agri"
+        ? 0
+        : t === "empleado-marco-cas"
+          ? 1
+          : t === "empleado-sin-cas"
+            ? 2
+            : t === "agri-sin-molinete"
+              ? 3
+              : t === "jarras" || t === "almuerzo"
+                ? 4
+                : 5;
     return rank(a.tipo) - rank(b.tipo) || byRow(a, b);
   });
   observaciones.sort(byRow);
   conformes.sort(byRow);
 
   const molSinAgri = inconsistencias.filter((i) => i.tipo === "molinete-sin-agri");
-  // Otros errores = todo menos “Molinete con marcaje y sin tareo Agri”
-  const otrosErrores = inconsistencias.filter((i) => i.tipo !== "molinete-sin-agri");
+  // Empleados: ARRIBA marcaron CAS · ABAJO no marcaron CAS
+  const empleadosSinCas = inconsistencias
+    .filter((i) => i.tipo === "empleado-marco-cas" || i.tipo === "empleado-sin-cas")
+    .sort((a, b) => {
+      const ra = a.tipo === "empleado-marco-cas" ? 0 : 1;
+      const rb = b.tipo === "empleado-marco-cas" ? 0 : 1;
+      return ra - rb || byRow(a, b);
+    });
+  // Un solo bloque: Jarras + Almuerzo
+  const verificacionExtra = inconsistencias.filter(
+    (i) => i.tipo === "jarras" || i.tipo === "almuerzo"
+  );
+  const otrosErrores = inconsistencias.filter(
+    (i) => i.tipo === "agri-sin-molinete" || i.tipo === "dni"
+  );
 
   return {
     fechaCruce,
     fechaAyer,
     fundos,
     actividades,
+    areas,
+    supervisores,
     counts: {
       agri: agriDay.filter((p) => p.dni).length || agriMap.size,
       molinete: molDay.filter((p) => p.dni).length || molMap.size,
       almuerzo: almDay.filter((p) => p.dni).length,
       jarras: jarDay.filter((p) => p.dni).length,
       molineteSinAgri: molSinAgri.length,
+      empleadosSinCas: empleadosSinCas.length,
+      verificacionExtra: verificacionExtra.length,
       otrosErrores: otrosErrores.length
     },
     conformes,
     inconsistencias,
     observaciones,
     molineteSinAgri: molSinAgri,
+    empleadosSinCas,
+    verificacionExtra,
     otrosErrores,
     totalConformes: conformes.length,
     totalInconsistencias: inconsistencias.length,
     totalOtrosErrores: otrosErrores.length,
     totalObservaciones: observaciones.length,
-    totalMolineteSinAgri: molSinAgri.length
+    totalMolineteSinAgri: molSinAgri.length,
+    totalEmpleadosSinCas: empleadosSinCas.length,
+    totalVerificacionExtra: verificacionExtra.length
   };
 }

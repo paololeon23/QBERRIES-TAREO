@@ -7,8 +7,8 @@ import {
   parseMolineteFile,
   parseAlmuerzoFile,
   parseJarrasFiles
-} from "./verificacion-parser.js?v=20261208cruce19";
-import { runCruce } from "./verificacion-rules.js?v=20261208cruce19";
+} from "./verificacion-parser.js?v=20261209miss1";
+import { runCruce } from "./verificacion-rules.js?v=20261209miss1";
 
 const MAX_JARRAS = 3;
 const SLOTS = ["agri", "molinete", "almuerzo", "jarras"];
@@ -19,12 +19,18 @@ const state = {
   molinete: null,
   almuerzo: null,
   jarras: [],
+  horas: null,
+  lastParsed: null,
   result: null,
   busy: false,
   tab: "mol-sin-agri",
   fundo: "",
   actividad: "",
-  empleadosDnis: new Set()
+  area: "",
+  supervisor: "",
+  slotFechas: { agri: null, molinete: null, almuerzo: null, jarras: null },
+  empleadosDnis: new Set(),
+  empleadosByDni: new Map()
 };
 
 /** Valores vivos de cada barra (se interpolan en rAF). */
@@ -65,15 +71,16 @@ function escapeHtml(value) {
 function setStatus(msg, kind = "") {
   const el = $("verifStatus");
   if (!el) return;
+  const base = "verif-status verif-actions__status";
   if (!msg) {
     el.hidden = true;
     el.textContent = "";
-    el.className = "verif-status";
+    el.className = base;
     return;
   }
   el.hidden = false;
   el.textContent = msg;
-  el.className = `verif-status${kind ? ` is-${kind}` : ""}`;
+  el.className = `${base}${kind ? ` is-${kind}` : ""}`;
 }
 
 function slotLoaded(slot) {
@@ -182,6 +189,7 @@ function removeJarraAt(index) {
   setStatus("");
   hideResult();
   syncUi();
+  refreshSlotFecha("jarras");
 }
 
 function appendJarras(fileOrFiles) {
@@ -203,6 +211,87 @@ function appendJarras(fileOrFiles) {
   state.jarras = next;
 }
 
+function sortFechasAsc(fechas) {
+  return [...new Set((fechas || []).filter(Boolean))].sort((a, b) => {
+    const pa = String(a).split("/");
+    const pb = String(b).split("/");
+    const da = new Date(Number(pa[2]), Number(pa[1]) - 1, Number(pa[0]));
+    const db = new Date(Number(pb[2]), Number(pb[1]) - 1, Number(pb[0]));
+    return da - db;
+  });
+}
+
+function formatFechaRango(fechas) {
+  const list = sortFechasAsc(fechas);
+  if (!list.length) return "";
+  if (list.length === 1) return `Fecha: ${list[0]}`;
+  return `Desde ${list[0]} · Hasta ${list[list.length - 1]}`;
+}
+
+function paintSlotFecha(slot, fechas) {
+  const el = $(`verifFecha${cap(slot)}`);
+  if (!el) return;
+  const txt = formatFechaRango(fechas);
+  if (!txt) {
+    el.hidden = true;
+    el.textContent = "";
+    state.slotFechas[slot] = null;
+    return;
+  }
+  state.slotFechas[slot] = sortFechasAsc(fechas);
+  el.hidden = false;
+  el.textContent = txt;
+}
+
+async function refreshSlotFecha(slot) {
+  const el = $(`verifFecha${cap(slot)}`);
+  try {
+    if (slot === "agri" && state.agri) {
+      if (el) {
+        el.hidden = false;
+        el.textContent = "Leyendo fechas…";
+      }
+      const parsed = await parseAgriFile(state.agri);
+      paintSlotFecha("agri", parsed.fechas || []);
+      return;
+    }
+    if (slot === "molinete" && state.molinete) {
+      if (el) {
+        el.hidden = false;
+        el.textContent = "Leyendo fechas…";
+      }
+      const parsed = await parseMolineteFile(state.molinete);
+      paintSlotFecha("molinete", parsed.fechas || []);
+      return;
+    }
+    if (slot === "almuerzo" && state.almuerzo) {
+      if (el) {
+        el.hidden = false;
+        el.textContent = "Leyendo fechas…";
+      }
+      const parsed = await parseAlmuerzoFile(state.almuerzo);
+      paintSlotFecha("almuerzo", parsed.fechas || (parsed.fechaReporte ? [parsed.fechaReporte] : []));
+      return;
+    }
+    if (slot === "jarras" && state.jarras.length) {
+      if (el) {
+        el.hidden = false;
+        el.textContent = "Leyendo fechas…";
+      }
+      const parsed = await parseJarrasFiles(state.jarras);
+      paintSlotFecha("jarras", parsed.fechas || []);
+      return;
+    }
+    paintSlotFecha(slot, []);
+  } catch (err) {
+    if (el) {
+      el.hidden = false;
+      el.textContent = "Fecha: no leída";
+    }
+    console.warn(`Fecha slot ${slot}:`, err);
+  }
+}
+
 function renderFiles(slot, files) {
   const box = $(`verifFiles${cap(slot)}`);
   const clearBtn = $(`verifClear${cap(slot)}`);
@@ -215,6 +304,7 @@ function renderFiles(slot, files) {
     box.innerHTML = "";
     article.classList.remove("is-ready");
     clearBtn?.classList.add("is-hidden");
+    paintSlotFecha(slot, []);
     if (slot === "jarras") syncJarrasAddBtn();
     return;
   }
@@ -253,6 +343,21 @@ function renderFiles(slot, files) {
   clearBtn?.classList.remove("is-hidden");
 }
 
+/** Al pulsar FILTRADOS → Verificación: rojo si falta Almuerzo / Jarras. */
+function syncOptionalSlotWarnings() {
+  const show = state.tab === "verificacion" || state.tab === "jarras" || state.tab === "almuerzo";
+  const almuerzo = document.querySelector('.verif-slot[data-slot="almuerzo"]');
+  const jarras = document.querySelector('.verif-slot[data-slot="jarras"]');
+  if (almuerzo) {
+    almuerzo.classList.toggle("is-missing", show && !state.almuerzo);
+    if (state.almuerzo) almuerzo.classList.remove("is-missing");
+  }
+  if (jarras) {
+    jarras.classList.toggle("is-missing", show && state.jarras.length === 0);
+    if (state.jarras.length) jarras.classList.remove("is-missing");
+  }
+}
+
 function syncUi() {
   renderFiles("agri", state.agri);
   renderFiles("molinete", state.molinete);
@@ -262,11 +367,13 @@ function syncUi() {
   const ready = Boolean(state.agri && state.molinete);
   const btn = $("btnVerifCorrer");
   if (btn) btn.disabled = !ready;
+  syncOptionalSlotWarnings();
 }
 
 function clearSlot(slot) {
   if (slot === "jarras") state.jarras = [];
   else state[slot] = null;
+  state.slotFechas[slot] = null;
   const input = $(`verifInput${cap(slot)}`);
   if (input) input.value = "";
   if (slot === "jarras") {
@@ -278,17 +385,56 @@ function clearSlot(slot) {
   syncUi();
 }
 
+function syncHorasUi() {
+  const nameEl = $("verifHorasFileName");
+  const clearBtn = $("btnVerifHorasClear");
+  if (nameEl) {
+    nameEl.textContent = state.horas?.name || "Sin archivo";
+    nameEl.classList.toggle("is-on", Boolean(state.horas));
+  }
+  clearBtn?.classList.toggle("is-hidden", !state.horas);
+}
+
+function clearHoras() {
+  state.horas = null;
+  const input = $("verifInputHoras");
+  if (input) input.value = "";
+  syncHorasUi();
+  if (state.lastParsed) {
+    state.lastParsed = { ...state.lastParsed, horas: null };
+    const result = runCruce(state.lastParsed, {
+      empleadosDnis: state.empleadosDnis,
+      empleadosByDni: state.empleadosByDni
+    });
+    renderCruceResult(result);
+    setStatus(
+      `Cruce ${result.fechaCruce || "sin fecha"} · sin Reporte de Horas · ` +
+        `${result.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
+        `${result.totalOtrosErrores || 0} TAREO SIN CAS · ` +
+        `${result.totalEmpleadosSinCas || 0} Empleados sin CAS · ` +
+        `${result.totalObservaciones || 0} obs.`,
+      result.totalInconsistencias ? "" : "ok"
+    );
+  }
+}
+
 function clearAll() {
   state.agri = null;
   state.molinete = null;
   state.almuerzo = null;
   state.jarras = [];
+  state.horas = null;
+  state.lastParsed = null;
+  state.slotFechas = { agri: null, molinete: null, almuerzo: null, jarras: null };
   ["Agri", "Molinete", "Almuerzo", "Jarras"].forEach((id) => {
     const input = $(`verifInput${id}`);
     if (input) input.value = "";
   });
   const add = $("verifInputJarrasAdd");
   if (add) add.value = "";
+  const horasInput = $("verifInputHoras");
+  if (horasInput) horasInput.value = "";
+  syncHorasUi();
   setStatus("");
   hideResult();
   syncUi();
@@ -299,6 +445,8 @@ function hideResult() {
   state.tab = "mol-sin-agri";
   state.fundo = "";
   state.actividad = "";
+  state.area = "";
+  state.supervisor = "";
   $("verifToolbar")?.setAttribute("hidden", "");
   $("verifTableShell")?.setAttribute("hidden", "");
   const body = $("verifTableBody");
@@ -312,6 +460,16 @@ function hideResult() {
   if (fltAct) {
     fltAct.innerHTML = `<option value="">Todas las actividades</option>`;
     fltAct.disabled = true;
+  }
+  const fltArea = $("verifFltArea");
+  if (fltArea) {
+    fltArea.innerHTML = `<option value="">Todas las áreas</option>`;
+    fltArea.disabled = true;
+  }
+  const fltSup = $("verifFltSupervisor");
+  if (fltSup) {
+    fltSup.innerHTML = `<option value="">Todos los supervisores</option>`;
+    fltSup.disabled = true;
   }
   const capBtn = $("btnVerifCaptura");
   if (capBtn) capBtn.disabled = true;
@@ -354,6 +512,7 @@ function bindSlot(slot, { multiple = false, max = 1, append = false } = {}) {
     setStatus("");
     hideResult();
     syncUi();
+    refreshSlotFecha(slot);
   };
 
   input.addEventListener("change", () => {
@@ -391,6 +550,7 @@ function bindSlot(slot, { multiple = false, max = 1, append = false } = {}) {
       setStatus("");
       hideResult();
       syncUi();
+      refreshSlotFecha("jarras");
       return;
     }
     applyPicked(picked);
@@ -419,6 +579,7 @@ function bindJarrasAdd() {
     setStatus("");
     hideResult();
     syncUi();
+    refreshSlotFecha("jarras");
   });
 }
 
@@ -426,7 +587,10 @@ function fillFundoFilter(fundos) {
   const flt = $("verifFltFundo");
   if (!flt) return;
   const cur = state.fundo || "";
-  const list = fundos || [];
+  const list = (fundos || []).filter((f) => {
+    const s = String(f || "").trim();
+    return s && s !== "—" && s !== "-" && s !== "–";
+  });
   flt.innerHTML =
     `<option value="">Todos los fundos</option>` +
     list.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join("");
@@ -448,32 +612,93 @@ function fillActividadFilter(actividades) {
   flt.disabled = list.length === 0;
 }
 
+function fillAreaFilter(areas) {
+  const flt = $("verifFltArea");
+  if (!flt) return;
+  const cur = state.area || "";
+  const list = areas || [];
+  flt.innerHTML =
+    `<option value="">Todas las áreas</option>` +
+    list.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
+  flt.value = cur && list.includes(cur) ? cur : "";
+  state.area = flt.value;
+  flt.disabled = list.length === 0;
+}
+
+function fillSupervisorFilter(supervisores) {
+  const flt = $("verifFltSupervisor");
+  if (!flt) return;
+  const cur = state.supervisor || "";
+  const list = supervisores || [];
+  flt.innerHTML =
+    `<option value="">Todos los supervisores</option>` +
+    list.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  flt.value = cur && list.includes(cur) ? cur : "";
+  state.supervisor = flt.value;
+  flt.disabled = list.length === 0;
+}
+
+function collectFilterValues(rows, key, reject) {
+  const set = new Set();
+  (rows || []).forEach((r) => {
+    const s = String(r[key] || "").trim();
+    if (!s || reject?.(s)) return;
+    set.add(s);
+  });
+  return [...set].sort((a, b) => a.localeCompare(b, "es"));
+}
+
+/** Área / Fundo / Actividad / Supervisor según la pestaña FILTRADOS activa. */
+function syncFiltersFromTab() {
+  const fltWrap = document.querySelector('label[for="verifFltSupervisor"]');
+  if (fltWrap) fltWrap.hidden = false;
+  const result = state.result;
+  if (!result) {
+    fillAreaFilter([]);
+    fillFundoFilter([]);
+    fillActividadFilter([]);
+    fillSupervisorFilter([]);
+    return;
+  }
+  const rows = rowsForTab(result);
+  const rejectDash = (s) => s === "—" || s === "-" || s === "–";
+  const rejectSup = (s) => rejectDash(s) || s.toUpperCase() === "EMPLEADO";
+  fillAreaFilter(collectFilterValues(rows, "area", rejectDash));
+  fillFundoFilter(collectFilterValues(rows, "fundo", rejectDash));
+  fillActividadFilter(collectFilterValues(rows, "actividad", rejectDash));
+  fillSupervisorFilter(collectFilterValues(rows, "supervisor", rejectSup));
+}
+
 function rowMatchesFilters(r) {
+  if (state.area && String(r.area || "") !== state.area) return false;
   if (state.fundo && String(r.fundo || "") !== state.fundo) return false;
   if (state.actividad && String(r.actividad || "") !== state.actividad) return false;
+  if (state.supervisor && String(r.supervisor || "") !== state.supervisor) return false;
   return true;
 }
 
 function rowsForTab(result) {
   if (!result) return [];
-  // 1) Molinete con marcaje y NO tareado en Agri
   if (state.tab === "mol-sin-agri") return result.molineteSinAgri || [];
-  // 2) Otros errores (todo menos Molinete-sin-Agri)
   if (state.tab === "otros" || state.tab === "inc") return result.otrosErrores || [];
-  // 3) Observaciones de horario / marcaje vacío
+  if (state.tab === "emp-sin-cas") return result.empleadosSinCas || [];
+  if (state.tab === "verificacion" || state.tab === "jarras" || state.tab === "almuerzo") {
+    return result.verificacionExtra || [];
+  }
   if (state.tab === "obs") return result.observaciones || [];
-  // 4) Conformes
-  if (state.tab === "ok") return result.conformes || [];
   return result.otrosErrores || [];
 }
 
 function tabLabel() {
   const map = {
-    "mol-sin-agri": "CAS sin Agri",
-    otros: "Otros errores",
-    inc: "Otros errores",
-    obs: "Observaciones",
-    ok: "Conformes"
+    "mol-sin-agri": "CAS SIN TAREO",
+    "emp-sin-cas": "Empleados",
+    otros: "TAREO SIN CAS",
+    inc: "TAREO SIN CAS",
+    verificacion: "Verificación",
+    jarras: "Verificación",
+    almuerzo: "Verificación",
+    obs: "Observaciones"
   };
   return map[state.tab] || "Verificación";
 }
@@ -505,14 +730,53 @@ function syncCaptureMeta() {
   sub.innerHTML = [
     `<span>Fecha cruce: <strong>${escapeHtml(result.fechaCruce || "—")}</strong></span>`,
     `<span>Fundo: <strong>${escapeHtml(state.fundo || "Todos")}</strong></span>`,
+    `<span>Supervisor: <strong>${escapeHtml(state.supervisor || "Todos")}</strong></span>`,
     `<span>Actividad: <strong>${escapeHtml(state.actividad || "Todas")}</strong></span>`,
     `<span>Filas en vista: <strong>${n}</strong></span>`,
-    `<span>CAS sin Agri: <strong>${result.totalMolineteSinAgri || 0}</strong></span>`,
-    `<span>Otros errores: <strong>${result.totalOtrosErrores || 0}</strong></span>`,
+    `<span>Área: <strong>${escapeHtml(state.area || "Todas")}</strong></span>`,
+    `<span>CAS SIN TAREO: <strong>${result.totalMolineteSinAgri || 0}</strong></span>`,
+    `<span>TAREO SIN CAS: <strong>${result.totalOtrosErrores || 0}</strong></span>`,
+    `<span>Empleados: <strong>${result.totalEmpleadosSinCas || 0}</strong></span>`,
+    `<span>Verificación (Jarras+Almuerzo): <strong>${result.totalVerificacionExtra || 0}</strong></span>`,
     `<span>Observaciones: <strong>${result.totalObservaciones || 0}</strong></span>`,
-    `<span>Conformes: <strong>${result.totalConformes}</strong></span>`,
+    state.horas
+      ? `<span>Reporte Horas: <strong>${escapeHtml(state.horas.name)}</strong></span>`
+      : `<span>Reporte Horas: <strong>no cargado</strong></span>`,
     `<span>Generado: <strong>${escapeHtml(new Date().toLocaleString("es-PE"))}</strong></span>`
   ].join(" · ");
+}
+
+function syncTableHead() {
+  const thead = document.querySelector("#verifTable thead tr");
+  if (!thead) return;
+  const empMode = state.tab === "emp-sin-cas";
+  thead.innerHTML = empMode
+    ? `
+      <th>DNI</th>
+      <th>Trabajador</th>
+      <th>Supervisor</th>
+      <th>Fundo</th>
+      <th>Área</th>
+      <th>Fecha</th>
+      <th class="verif-th-mol">Cas ini</th>
+      <th class="verif-th-mol">Cas fin</th>
+      <th>Hora total</th>
+      <th>Detalle</th>`
+    : `
+      <th>DNI</th>
+      <th>Trabajador</th>
+      <th>Supervisor</th>
+      <th>Fundo</th>
+      <th>Área</th>
+      <th>Actividad</th>
+      <th>Fecha</th>
+      <th class="verif-th-agri">Asis. ini</th>
+      <th class="verif-th-agri">Asis. fin</th>
+      <th class="verif-th-mol">Cas ini</th>
+      <th class="verif-th-mol">Cas fin</th>
+      <th>Hora total</th>
+      <th>Detalle</th>`;
+  document.getElementById("verifTable")?.classList.toggle("verif-table--empleados", empMode);
 }
 
 function paintTable() {
@@ -522,12 +786,14 @@ function paintTable() {
   if (!shell || !body || !result) return;
   shell.hidden = false;
 
+  syncFiltersFromTab();
   let rows = rowsForTab(result).filter(rowMatchesFilters);
-
+  const empMode = state.tab === "emp-sin-cas";
+  syncTableHead();
   syncCaptureMeta();
 
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="12" class="verif-table__empty">Sin registros en esta vista.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="${empMode ? 10 : 13}" class="verif-table__empty">Sin registros en esta vista.</td></tr>`;
     return;
   }
 
@@ -536,15 +802,33 @@ function paintTable() {
       const cls =
         r.tipo === "ok"
           ? "is-ok"
-          : r.tipo === "ok-obs" || r.tipo === "horario"
+          : r.tipo === "ok-obs" || r.tipo === "horario" || r.tipo === "empleado-marco-cas"
             ? "is-warn"
             : "is-bad";
+      const fundoShow = r.fundo && r.fundo !== "—" ? r.fundo : "—";
+      const areaShow = r.area && r.area !== "—" ? r.area : "—";
+      if (empMode) {
+        return `
+      <tr class="${cls}">
+        <td>${escapeHtml(r.dni)}</td>
+        <td class="verif-td-name">${escapeHtml(r.trabajador || "—")}</td>
+        <td class="verif-td-name">${escapeHtml(r.supervisor || "—")}</td>
+        <td class="verif-td-fundo">${escapeHtml(fundoShow)}</td>
+        <td>${escapeHtml(areaShow)}</td>
+        <td>${escapeHtml(r.fecha || "—")}</td>
+        ${timeCell(r.molIni, "mol")}
+        ${timeCell(r.molFin, "mol")}
+        ${totalCell(r.horaTotal)}
+        <td class="verif-td-detail">${escapeHtml(r.detalle || "—")}</td>
+      </tr>`;
+      }
       return `
       <tr class="${cls}">
         <td>${escapeHtml(r.dni)}</td>
         <td class="verif-td-name">${escapeHtml(r.trabajador || "—")}</td>
         <td class="verif-td-name">${escapeHtml(r.supervisor || "—")}</td>
-        <td>${escapeHtml(r.fundo || "—")}</td>
+        <td class="verif-td-fundo">${escapeHtml(fundoShow)}</td>
+        <td>${escapeHtml(areaShow)}</td>
         <td class="verif-td-name">${escapeHtml(r.actividad || "—")}</td>
         <td>${escapeHtml(r.fecha || "—")}</td>
         ${timeCell(r.agriIni, "agri")}
@@ -648,35 +932,96 @@ function renderCruceResult(result) {
   const capBtn = $("btnVerifCaptura");
   if (capBtn) capBtn.disabled = false;
 
-  fillFundoFilter(result.fundos || []);
-  fillActividadFilter(result.actividades || []);
+  state.area = "";
+  state.fundo = "";
+  state.actividad = "";
+  state.supervisor = "";
   if (result.totalMolineteSinAgri > 0) state.tab = "mol-sin-agri";
   else if (result.totalOtrosErrores > 0) state.tab = "otros";
+  else if (result.totalEmpleadosSinCas > 0) state.tab = "emp-sin-cas";
   else if (result.totalObservaciones > 0) state.tab = "obs";
-  else state.tab = "ok";
+  else state.tab = "mol-sin-agri";
   document.querySelectorAll(".verif-tab").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.verifTab === state.tab);
   });
   paintTable();
 }
 
+function openHorasModal(result, horasParsed) {
+  const modal = $("modalVerifHoras");
+  const list = $("verifHorasModalList");
+  const text = $("verifHorasModalText");
+  if (!modal) return;
+  const nHoras = horasParsed?.count || horasParsed?.people?.length || 0;
+  const fechas = (horasParsed?.fechas || []).slice().sort();
+  if (text) {
+    text.textContent =
+      "Se actualizó la información de referencia (ayer · hoy) para ubicar personas en CAS SIN TAREO.";
+  }
+  if (list) {
+    list.innerHTML = [
+      `<li><strong>Archivo:</strong> ${escapeHtml(state.horas?.name || "—")}</li>`,
+      `<li><strong>Personas Horas:</strong> ${nHoras}</li>`,
+      `<li><strong>Fechas en archivo:</strong> ${escapeHtml(fechas.join(" · ") || "—")}</li>`,
+      `<li><strong>Fecha cruce:</strong> ${escapeHtml(result?.fechaCruce || "—")}</li>`,
+      `<li><strong>CAS SIN TAREO:</strong> ${result?.totalMolineteSinAgri || 0}</li>`,
+      `<li><strong>TAREO SIN CAS:</strong> ${result?.totalOtrosErrores || 0}</li>`,
+      `<li><strong>Empleados sin CAS:</strong> ${result?.totalEmpleadosSinCas || 0}</li>`,
+      `<li><strong>Observaciones:</strong> ${result?.totalObservaciones || 0}</li>`
+    ].join("");
+  }
+  modal.hidden = false;
+}
+
+function closeHorasModal() {
+  const modal = $("modalVerifHoras");
+  if (modal) modal.hidden = true;
+}
+
+function reportHorasOk() {
+  closeHorasModal();
+  const result = state.result;
+  setStatus(
+    `OK · referencia Horas reportada · Cruce ${result?.fechaCruce || "—"} · ` +
+      `${result?.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
+      `${result?.totalOtrosErrores || 0} TAREO SIN CAS · ` +
+      `${result?.totalEmpleadosSinCas || 0} Empleados sin CAS · ` +
+      `${result?.totalObservaciones || 0} observaciones`,
+    "ok"
+  );
+}
+
 async function ensureEmpleadosCatalog() {
-  if (state.empleadosDnis.size) return state.empleadosDnis;
+  if (state.empleadosDnis.size && state.empleadosByDni.size) return state.empleadosDnis;
   try {
-    const res = await fetch(`${EMPLEADOS_URL}?v=20261208empleados1`, {
+    const res = await fetch(`${EMPLEADOS_URL}?v=20261209empleados3`, {
       cache: "no-store"
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
+    const people = Array.isArray(json.people) ? json.people : [];
+    const byDni = new Map();
+    people.forEach((p) => {
+      const d = String(p.dni || "").replace(/\D/g, "");
+      if (d.length === 8) {
+        byDni.set(d, {
+          nombre: String(p.nombre || "").trim(),
+          cargo: String(p.cargo || "").trim(),
+          area: String(p.area || "").trim()
+        });
+      }
+    });
     const list = Array.isArray(json.dnis)
       ? json.dnis
-      : (json.people || []).map((p) => p.dni);
+      : people.map((p) => p.dni);
     state.empleadosDnis = new Set(
       list.map((d) => String(d || "").replace(/\D/g, "")).filter((d) => d.length === 8)
     );
+    state.empleadosByDni = byDni;
   } catch (err) {
     console.warn("Catálogo empleados LICAPA no cargó:", err);
     state.empleadosDnis = new Set();
+    state.empleadosByDni = new Map();
   }
   return state.empleadosDnis;
 }
@@ -684,7 +1029,7 @@ async function ensureEmpleadosCatalog() {
 async function onVerificar() {
   if (state.busy) return;
   if (!state.agri || !state.molinete) {
-    setStatus("Faltan bases obligatorias: Agri Tracer y CAS.", "error");
+    setStatus("Faltan bases: Asistencia y CAS.", "error");
     return;
   }
 
@@ -694,7 +1039,7 @@ async function onVerificar() {
     btn.disabled = true;
     btn.textContent = "Cruzando…";
   }
-  setStatus("Leyendo Excel y cruzando DNI + Fecha…", "");
+  setStatus("Uniendo Asistencia + CAS (+ Almuerzo · Jarras) por DNI + Fecha…", "");
 
   try {
     await ensureEmpleadosCatalog();
@@ -702,23 +1047,29 @@ async function onVerificar() {
       agri: await parseAgriFile(state.agri),
       molinete: await parseMolineteFile(state.molinete),
       almuerzo: null,
-      jarras: null
+      jarras: null,
+      horas: null
     };
     if (state.almuerzo) parsed.almuerzo = await parseAlmuerzoFile(state.almuerzo);
     if (state.jarras.length) parsed.jarras = await parseJarrasFiles(state.jarras);
+    if (state.horas) parsed.horas = await parseAgriFile(state.horas);
 
-    const result = runCruce(parsed, { empleadosDnis: state.empleadosDnis });
+    state.lastParsed = parsed;
+    const result = runCruce(parsed, {
+      empleadosDnis: state.empleadosDnis,
+      empleadosByDni: state.empleadosByDni
+    });
     renderCruceResult(result);
 
     const kind = result.totalInconsistencias ? "" : "ok";
     setStatus(
       `Cruce ${result.fechaCruce || "sin fecha"} · ` +
-        `${result.totalMolineteSinAgri || 0} CAS sin Agri · ` +
-        `${result.totalOtrosErrores || 0} otros errores · ` +
-        `${result.totalObservaciones || 0} observaciones · ` +
-        `${result.totalConformes} conformes` +
-        (parsed.almuerzo ? ` · Almuerzo ${result.counts.almuerzo}` : "") +
-        (parsed.jarras ? ` · Jarras ${result.counts.jarras}` : ""),
+        `${result.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
+        `${result.totalOtrosErrores || 0} TAREO SIN CAS · ` +
+        `${result.totalEmpleadosSinCas || 0} Empleados · ` +
+        `${result.totalVerificacionExtra || 0} Verificación · ` +
+        `${result.totalObservaciones || 0} obs.` +
+        (parsed.horas ? ` · Horas ${parsed.horas.count || parsed.horas.people?.length || 0}` : ""),
       kind
     );
   } catch (err) {
@@ -730,6 +1081,55 @@ async function onVerificar() {
       btn.textContent = "Verificar";
       btn.disabled = !(state.agri && state.molinete);
     }
+  }
+}
+
+async function onImportHoras(file) {
+  if (!file) return;
+  if (!/\.xlsx?$|\.xlsm$/i.test(file.name)) {
+    setStatus("Solo se aceptan archivos Excel (.xlsx / .xls).", "error");
+    return;
+  }
+  state.horas = file;
+  syncHorasUi();
+
+  if (!state.lastParsed && !(state.agri && state.molinete)) {
+    setStatus(
+      `Reporte de Horas listo: ${file.name}. Primero Verifica Asistencia + CAS; luego se ubicará ayer/hoy.`,
+      ""
+    );
+    return;
+  }
+
+  try {
+    setStatus(`Analizando Reporte de Horas (${file.name})…`, "");
+    const horasParsed = await parseAgriFile(file);
+    if (!state.lastParsed) {
+      await onVerificar();
+      if (state.result && state.lastParsed?.horas) {
+        openHorasModal(state.result, state.lastParsed.horas);
+      }
+      return;
+    }
+    state.lastParsed = { ...state.lastParsed, horas: horasParsed };
+    const result = runCruce(state.lastParsed, {
+      empleadosDnis: state.empleadosDnis,
+      empleadosByDni: state.empleadosByDni
+    });
+    renderCruceResult(result);
+    setStatus(
+      `Horas unidas (${horasParsed.count || horasParsed.people?.length || 0}) · ` +
+        `Cruce ${result.fechaCruce || "—"} · ` +
+        `${result.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
+        `${result.totalOtrosErrores || 0} TAREO SIN CAS`,
+      result.totalInconsistencias ? "" : "ok"
+    );
+    openHorasModal(result, horasParsed);
+  } catch (err) {
+    console.error(err);
+    state.horas = null;
+    syncHorasUi();
+    setStatus(err?.message || "No se pudo leer Reporte de Horas.", "error");
   }
 }
 
@@ -753,7 +1153,18 @@ function init() {
   $("btnVerifLimpiar")?.addEventListener("click", clearAll);
   $("btnVerifCorrer")?.addEventListener("click", onVerificar);
   $("btnVerifCaptura")?.addEventListener("click", onTomarImagen);
+  $("btnVerifHoras")?.addEventListener("click", () => $("verifInputHoras")?.click());
+  $("btnVerifHorasClear")?.addEventListener("click", clearHoras);
+  $("verifInputHoras")?.addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (f) onImportHoras(f);
+  });
+  syncHorasUi();
 
+  $("verifFltArea")?.addEventListener("change", (e) => {
+    state.area = e.target.value || "";
+    paintTable();
+  });
   $("verifFltFundo")?.addEventListener("change", (e) => {
     state.fundo = e.target.value || "";
     paintTable();
@@ -762,12 +1173,23 @@ function init() {
     state.actividad = e.target.value || "";
     paintTable();
   });
+  $("verifFltSupervisor")?.addEventListener("change", (e) => {
+    state.supervisor = e.target.value || "";
+    paintTable();
+  });
+  $("btnCloseVerifHoras")?.addEventListener("click", closeHorasModal);
+  $("btnVerifHorasModalClose")?.addEventListener("click", closeHorasModal);
+  $("btnVerifHorasModalOk")?.addEventListener("click", reportHorasOk);
+  document
+    .querySelector('#modalVerifHoras [data-close-modal="verif-horas"]')
+    ?.addEventListener("click", closeHorasModal);
   document.querySelectorAll(".verif-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.tab = btn.dataset.verifTab || "inc";
       document.querySelectorAll(".verif-tab").forEach((b) => {
         b.classList.toggle("is-active", b === btn);
       });
+      syncOptionalSlotWarnings();
       paintTable();
     });
   });

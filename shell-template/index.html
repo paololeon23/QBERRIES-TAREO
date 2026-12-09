@@ -53,11 +53,11 @@
     <link rel="stylesheet" href="css/pases.css?v=20261208formal1" />
     <link rel="stylesheet" href="css/reporte-trabajadores.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/produccion.css?v=20261208nocump2" />
-    <link rel="stylesheet" href="css/verificacion.css?v=20261208cruce19" />
+    <link rel="stylesheet" href="css/verificacion.css?v=20261209miss1" />
     <link rel="stylesheet" href="css/jarras.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/unificacion-jarras.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/inicio.css?v=20261206ui1" />
-    <link rel="stylesheet" href="css/distribucion.css?v=20261208fila1" />
+    <link rel="stylesheet" href="css/distribucion.css?v=20261209gap1" />
   </head>
   <body>
     <div id="applicationRoot" class="application-shell">
@@ -917,7 +917,7 @@
             <div class="verif">
               <div class="verif-progress" aria-label="Avance de carga">
                 <div class="verif-progress__top">
-                  <span class="verif-progress__label">Carga de bases</span>
+                  <span class="verif-progress__label">Asistencia + CAS (+ Almuerzo · Jarras)</span>
                 </div>
                 <div class="mod-card-bar mod-card-bar--lg" aria-hidden="true">
                   <span id="verifProgressFill" data-bar-pct="0" style="width: 0%"></span>
@@ -928,13 +928,14 @@
                 <article class="verif-slot mod-card" data-slot="agri" data-required="true">
                   <div class="verif-slot__head">
                     <span class="verif-slot__badge verif-slot__badge--req">Obligatorio</span>
-                    <h3 class="verif-slot__title">Agri Tracer</h3>
-                    <p class="verif-slot__meta">Fecha AB · Documento</p>
+                    <h3 class="verif-slot__title">Asistencia</h3>
+                    <p class="verif-slot__meta">Base · se une a CAS · Almuerzo · Jarras</p>
+                    <p class="verif-slot__fecha" id="verifFechaAgri" hidden></p>
                   </div>
                   <label class="verif-drop" id="verifDropAgri" for="verifInputAgri">
                     <input type="file" id="verifInputAgri" accept=".xlsx,.xls,.xlsm" hidden />
                     <span class="verif-drop__title">Subir Excel</span>
-                    <span class="verif-drop__sub">Reporte_Horas</span>
+                    <span class="verif-drop__sub">Detalle de Asistencia</span>
                   </label>
                   <div class="verif-files" id="verifFilesAgri" hidden></div>
                   <div class="verif-slot__bar-row">
@@ -949,12 +950,13 @@
                   <div class="verif-slot__head">
                     <span class="verif-slot__badge verif-slot__badge--req">Obligatorio</span>
                     <h3 class="verif-slot__title">CAS</h3>
-                    <p class="verif-slot__meta">Fecha K · Código</p>
+                    <p class="verif-slot__meta">CODIGO · F.INGRESO</p>
+                    <p class="verif-slot__fecha" id="verifFechaMolinete" hidden></p>
                   </div>
                   <label class="verif-drop" id="verifDropMolinete" for="verifInputMolinete">
                     <input type="file" id="verifInputMolinete" accept=".xlsx,.xls,.xlsm" hidden />
                     <span class="verif-drop__title">Subir Excel</span>
-                    <span class="verif-drop__sub">RptAsistencias</span>
+                    <span class="verif-drop__sub">LISTADO DE ASISTENCIAS</span>
                   </label>
                   <div class="verif-files" id="verifFilesMolinete" hidden></div>
                   <div class="verif-slot__bar-row">
@@ -970,6 +972,7 @@
                     <span class="verif-slot__badge">Opcional</span>
                     <h3 class="verif-slot__title">Almuerzo</h3>
                     <p class="verif-slot__meta">Fecha subtítulo · DNI</p>
+                    <p class="verif-slot__fecha" id="verifFechaAlmuerzo" hidden></p>
                   </div>
                   <label class="verif-drop" id="verifDropAlmuerzo" for="verifInputAlmuerzo">
                     <input type="file" id="verifInputAlmuerzo" accept=".xlsx,.xls,.xlsm" hidden />
@@ -990,6 +993,7 @@
                     <span class="verif-slot__badge">Hasta 3 · uno a uno</span>
                     <h3 class="verif-slot__title">Jarras</h3>
                     <p class="verif-slot__meta">Fecha K · CI · se unen</p>
+                    <p class="verif-slot__fecha" id="verifFechaJarras" hidden></p>
                   </div>
                   <label class="verif-drop" id="verifDropJarras" for="verifInputJarras">
                     <input type="file" id="verifInputJarras" accept=".xlsx,.xls,.xlsm" hidden />
@@ -1011,6 +1015,7 @@
               </div>
 
               <div class="verif-actions">
+                <p class="verif-status verif-actions__status" id="verifStatus" hidden></p>
                 <div class="verif-actions__btns">
                   <button type="button" class="btn btn--ghost" id="btnVerifLimpiar">Limpiar todo</button>
                   <button type="button" class="btn btn--ghost" id="btnVerifCaptura" disabled title="Captura la pestaña activa">
@@ -1021,14 +1026,19 @@
                   </button>
                 </div>
               </div>
-              <p class="verif-status" id="verifStatus" hidden></p>
 
               <section class="verif-result" id="verifResult" aria-live="polite">
                 <div class="verif-toolbar" id="verifToolbar" hidden>
                   <div class="verif-toolbar__filters">
+                    <label class="verif-toolbar__filter" for="verifFltArea">
+                      <span class="verif-toolbar__filter-label">Área</span>
+                      <select id="verifFltArea" class="verif-toolbar__select" disabled>
+                        <option value="">Todas las áreas</option>
+                      </select>
+                    </label>
                     <label class="verif-toolbar__filter" for="verifFltFundo">
                       <span class="verif-toolbar__filter-label">Fundo</span>
-                      <select id="verifFltFundo" class="verif-toolbar__select" disabled>
+                      <select id="verifFltFundo" class="verif-toolbar__select verif-toolbar__select--fundo" disabled>
                         <option value="">Todos los fundos</option>
                       </select>
                     </label>
@@ -1038,12 +1048,22 @@
                         <option value="">Todas las actividades</option>
                       </select>
                     </label>
+                    <label class="verif-toolbar__filter" for="verifFltSupervisor">
+                      <span class="verif-toolbar__filter-label">Supervisor</span>
+                      <select id="verifFltSupervisor" class="verif-toolbar__select" disabled>
+                        <option value="">Todos los supervisores</option>
+                      </select>
+                    </label>
                   </div>
-                  <div class="verif-toolbar__tabs" role="tablist">
-                    <button type="button" class="verif-tab is-active" data-verif-tab="mol-sin-agri" id="verifTabMolSin" title="Tiene CAS y no está tareado en Agri Tracer">CAS sin Agri</button>
-                    <button type="button" class="verif-tab" data-verif-tab="otros" id="verifTabOtros" title="Agri sin CAS, jarras, almuerzo, DNI…">Otros errores</button>
-                    <button type="button" class="verif-tab" data-verif-tab="obs" id="verifTabObs" title="Horarios Agri↔CAS fuera de tolerancia o sin marcaje">Observaciones</button>
-                    <button type="button" class="verif-tab" data-verif-tab="ok" id="verifTabOk">Conformes</button>
+                  <div class="verif-toolbar__tabs-wrap">
+                    <span class="verif-toolbar__tabs-label">Filtrados:</span>
+                    <div class="verif-toolbar__tabs" role="tablist">
+                      <button type="button" class="verif-tab is-active" data-verif-tab="mol-sin-agri" id="verifTabMolSin" title="Tiene CAS y no marcó en Tareo / Asistencia (sin empleados)">CAS SIN TAREO</button>
+                      <button type="button" class="verif-tab" data-verif-tab="otros" id="verifTabOtros" title="Tareo / Asistencia sin CAS">TAREO SIN CAS</button>
+                      <button type="button" class="verif-tab" data-verif-tab="emp-sin-cas" id="verifTabEmpSinCas" title="Lista 35: arriba marcaron CAS · abajo no marcaron CAS">Empleados</button>
+                      <button type="button" class="verif-tab" data-verif-tab="verificacion" id="verifTabVerificacion" title="Cruce Jarras + Almuerzo vs Asistencia">Verificación</button>
+                      <button type="button" class="verif-tab" data-verif-tab="obs" id="verifTabObs" title="Horarios Asistencia↔CAS (±20 min) o sin marcaje">Observaciones</button>
+                    </div>
                   </div>
                 </div>
 
@@ -1052,6 +1072,21 @@
                   <div class="verif-capture__meta" id="verifCaptureMeta" hidden>
                     <p class="verif-capture__title" id="verifCaptureTitle">QBerries · Verificación</p>
                     <p class="verif-capture__sub" id="verifCaptureSub"></p>
+                    <div class="verif-capture__enrich verif-capture__enrich--row" id="verifHorasBox">
+                      <p class="verif-capture__note">
+                        <strong>Nota:</strong> para ubicar personas (CAS SIN TAREO) hace falta
+                        <em>Reporte de Horas</em> de <strong>ayer</strong> y <strong>hoy</strong>
+                        (supervisor · fundo · actividad).
+                      </p>
+                      <div class="verif-capture__import-row">
+                        <input type="file" id="verifInputHoras" accept=".xlsx,.xls,.xlsm" hidden />
+                        <button type="button" class="btn btn--ghost verif-capture__import-btn" id="btnVerifHoras">
+                          Importar Reporte de Horas
+                        </button>
+                        <span class="verif-capture__file" id="verifHorasFileName">Sin archivo</span>
+                        <button type="button" class="verif-capture__clear-horas is-hidden" id="btnVerifHorasClear" title="Quitar Reporte de Horas">Quitar</button>
+                      </div>
+                    </div>
                   </div>
 
                   <div class="verif-table-shell" id="verifTableShell" hidden>
@@ -1063,10 +1098,11 @@
                             <th>Trabajador</th>
                             <th>Supervisor</th>
                             <th>Fundo</th>
+                            <th>Área</th>
                             <th>Actividad</th>
                             <th>Fecha</th>
-                            <th class="verif-th-agri">Agri ini</th>
-                            <th class="verif-th-agri">Agri fin</th>
+                            <th class="verif-th-agri">Asis. ini</th>
+                            <th class="verif-th-agri">Asis. fin</th>
                             <th class="verif-th-mol">Cas ini</th>
                             <th class="verif-th-mol">Cas fin</th>
                             <th>Hora total</th>
@@ -1385,6 +1421,23 @@
           <span>QBerries 1.0.0</span>
         </div>
       </footer>
+    </div>
+
+    <div class="modal" id="modalVerifHoras" hidden>
+      <div class="modal__backdrop" data-close-modal="verif-horas"></div>
+      <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="verifHorasModalTitle">
+        <button type="button" class="modal__close" id="btnCloseVerifHoras" aria-label="Cerrar">×</button>
+        <p class="errores-modal__eyebrow">QBerries · Verificación</p>
+        <h2 class="modal__title" id="verifHorasModalTitle">Reporte de Horas actualizado</h2>
+        <p class="modal__text" id="verifHorasModalText">
+          Se actualizó la información de referencia (ayer · hoy) para ubicar personas.
+        </p>
+        <ul class="verif-horas-modal__list" id="verifHorasModalList"></ul>
+        <div class="modal__actions" style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;flex-wrap:wrap">
+          <button type="button" class="btn btn--ghost" id="btnVerifHorasModalClose">Cerrar</button>
+          <button type="button" class="btn btn--primary" id="btnVerifHorasModalOk">OK · reportar</button>
+        </div>
+      </div>
     </div>
 
     <div class="modal" id="modalTjConfirm" hidden>
@@ -1871,10 +1924,10 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script type="module" src="js/shell.js?v=20261208verif1"></script>
-    <script type="module" src="js/validacion-app.js?v=20261208doble3"></script>
+    <script type="module" src="js/validacion-app.js?v=20261209pase1"></script>
     <script type="module" src="js/distribucion-app.js?v=20261208doble1"></script>
     <script type="module" src="js/reporte-trabajadores-app.js?v=20260921ok1"></script>
-    <script type="module" src="js/verificacion-app.js?v=20261208cruce19"></script>
+    <script type="module" src="js/verificacion-app.js?v=20261209miss1"></script>
     <script type="module" src="js/jarras-app.js?v=20260921ok1"></script>
     <script src="js/unificacion-jarras-app.js?v=20260921ok1"></script>
     <script src="js/inicio-app.js?v=20260908prod1"></script>

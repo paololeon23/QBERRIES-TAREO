@@ -505,21 +505,37 @@ export function collapseToDayRows(rows) {
           ? "Aviso: revisar horario de fin / descanso."
           : "");
 
-    // Horario / datos en rojo ganan sobre “posible pase”:
-    // ej. 06:30→08:41 (suma 2.183) sigue siendo ERROR de horario para el resumen.
-    const hardDataError =
-      iniFlag === "rojo" ||
-      finFlag === "rojo" ||
+    // Datos rotos / cruce sí anulan el pase. Horario irregular con suma < 9.6
+    // se queda en “posible-salida” (si no, no salen en Posibles salidas).
+    const isPase =
+      sumaFlag === "posible-salida" ||
+      agg.status === "posible-salida" ||
+      (agg.flags || []).includes("posible-salida");
+    const hardBlock =
       agg.dayFlags?.ceco === "rojo" ||
       agg.dayFlags?.documento === "rojo" ||
       agg.dayFlags?.trabajador === "rojo" ||
       Boolean(agg.tipCruce) ||
-      (agg.flags || []).includes("rojo") ||
-      (agg.flags || []).includes("cruce");
+      (agg.flags || []).includes("cruce") ||
+      (agg.flags || []).includes("ceco") ||
+      (agg.flags || []).includes("sin-documento") ||
+      (agg.flags || []).includes("sin-trabajador") ||
+      (agg.flags || []).includes("actividad-invalida") ||
+      (agg.flags || []).includes("equipo-incompleto");
+    const hardDataError =
+      hardBlock ||
+      (!isPase &&
+        (iniFlag === "rojo" ||
+          finFlag === "rojo" ||
+          (agg.flags || []).includes("rojo")));
     if (hardDataError) {
       agg.status = "rojo";
       if (!Array.isArray(agg.flags)) agg.flags = [];
       if (!agg.flags.includes("rojo")) agg.flags.push("rojo");
+    } else if (isPase) {
+      agg.status = "posible-salida";
+      if (!Array.isArray(agg.flags)) agg.flags = [];
+      if (!agg.flags.includes("posible-salida")) agg.flags.push("posible-salida");
     }
 
     delete agg._turnHours;

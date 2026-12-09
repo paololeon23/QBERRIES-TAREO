@@ -225,26 +225,288 @@ function cell(row, idx) {
   return row?.[idx] ?? "";
 }
 
-/** Agri Tracer · Sheet1 · Documento + fecha de Hora Inicio (AB). */
+/** Áreas cortas válidas desde GRUPO de Asistencia. */
+export const AREAS_ASISTENCIA = ["COSECHA", "PRODUCCION", "RIEGO", "SANIDAD"];
+
+/**
+ * GRUPO (Asistencia) → Área corta para filtro:
+ * COSECHA 02 / COSECHA 101 II / COSEHA II 31 / COSECHA3 → COSECHA
+ * PRODUCCIÓN ETAPA I / PRODUCCION - ETAPA 2 → PRODUCCION
+ * RIEGO / RIEGO 2 → RIEGO · SANIDAD II → SANIDAD
+ */
+export function normalizeAreaGrupo(raw) {
+  const s = String(raw || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!s) return "";
+  // Cosecha (incluye typo COSEHA y COSECHA3)
+  if (/(^|\s)COSEHA?\b/.test(s) || s.startsWith("COSECHA") || s.startsWith("COSEHA")) {
+    return "COSECHA";
+  }
+  if (s.includes("PRODUCCION")) return "PRODUCCION";
+  if (/(^|\s)RIEGO\b/.test(s) || s.startsWith("RIEGO")) return "RIEGO";
+  if (/(^|\s)SANIDAD\b/.test(s) || s.startsWith("SANIDAD")) return "SANIDAD";
+  // No devolver GRUPO crudo en Área (precisión filtro Asistencia)
+  return "";
+}
+
+function finalizeAgriPeople(people) {
+  const AM_STARTS = new Set([6 * 60 + 30, 7 * 60 + 30]);
+  const AM_END = 12 * 60;
+  const PM_START = 13 * 60;
+  const PM_END = 18 * 60 + 6;
+  const near = (a, b, tol = 8) => a != null && b != null && Math.abs(a - b) <= tol;
+
+  people.forEach((p) => {
+    p.turns = (p.turns || [])
+      .slice()
+      .sort((a, b) => (a.ini ?? 9999) - (b.ini ?? 9999));
+
+    const vals = p.turns.map((t) => t.horas).filter((n) => n != null && n > 0);
+    if (
+      vals.length >= 2 &&
+      vals.every((h) => Math.abs(h - vals[0]) <= 0.02) &&
+      Math.abs(vals[0] - HORA_TOTAL_BASE) <= 0.05
+    ) {
+      p.totalHoras = HORA_TOTAL_BASE;
+    }
+
+    const am = p.turns.find(
+      (t) => AM_STARTS.has(t.ini) && near(t.fin % 1440, AM_END)
+    );
+    const pm = p.turns.find(
+      (t) => near(t.ini, PM_START) && (t.fin % 1440) >= PM_END - 5
+    );
+    if (am && pm && am.ini === 7 * 60 + 30) {
+      p.totalHoras = HORA_TOTAL_BASE;
+    } else if (am && pm) {
+      const amH = (AM_END - am.ini) / 60;
+      const pmH = (PM_END - PM_START) / 60;
+      p.totalHoras = Math.round((amH + pmH) * 1000) / 1000;
+      if (Math.abs(p.totalHoras - HORA_TOTAL_BASE) <= 0.05) {
+        p.totalHoras = HORA_TOTAL_BASE;
+      }
+    } else if (!p.totalHoras && vals.length) {
+      p.totalHoras = Math.round(vals.reduce((s, n) => s + n, 0) * 1000) / 1000;
+    }
+
+    if (Math.abs((p.totalHoras || 0) - HORA_TOTAL_BASE) <= 0.05) {
+      p.totalHoras = HORA_TOTAL_BASE;
+    }
+    p.horaTotal = formatHoraTotal(p.totalHoras);
+    p.horaTotalNum = p.totalHoras;
+    delete p.seenIni;
+  });
+}
+
+/**
+ * Detalle de Asistencia (App): CÓDIGO EMPLEADO · H. INICIO · H. FIN · GRUPO.
+ * Cruce vs CAS: entrada/salida ±20 min.
+ */
+function parseDetalleAsistenciaRows(rows, sheetName, fileName) {
+  const h =
+    findHeaderRow(rows, ["código empleado"]) >= 0
+      ? findHeaderRow(rows, ["código empleado"])
+      : findHeaderRow(rows, ["codigo empleado"]) >= 0
+        ? findHeaderRow(rows, ["codigo empleado"])
+        : findHeaderRow(rows, ["trabajador"]);
+  if (h < 0) throw new Error("Detalle Asistencia: no se encontró cabecera.");
+
+  const header = rows[h];
+  const iCod = colIndex(header, "código empleado", "codigo empleado", "codigo");
+  const iNom = colIndex(header, "trabajador");
+  const iSup = colIndex(header, "supervisor", "visor");
+  const iFundo = colIndex(header, "fundo");
+  const iModulo = colIndex(header, "módulo", "modulo");
+  const iActividad = colIndex(header, "actividad");
+  const iGrupo = colIndex(header, "grupo");
+  const iFecha = colIndex(header, "fecha");
+  const iIni = colIndex(header, "h. inicio", "h.inicio", "hora inicio");
+  const iFin = colIndex(header, "h. fin", "h.fin", "hora fin");
+  const iTotal = colIndex(header, "total");
+
+  if (iCod < 0 || iIni < 0) {
+    throw new Error("Detalle Asistencia: faltan columnas CÓDIGO EMPLEADO / H. INICIO.");
+  }
+
+  const people = new Map();
+  const fechas = new Set();
+  const fundos = new Set();
+  const actividades = new Set();
+  const areas = new Set();
+
+  for (let r = h + 1; r < rows.length; r += 1) {
+    const row = rows[r];
+    if (!row || !row.length) continue;
+    const rawDoc = cell(row, iCod);
+    if (isNoiseDoc(rawDoc)) continue;
+    const dni = normalizeDni(rawDoc);
+    const fecha = normalizeFecha(cell(row, iFecha));
+    if (!dni && !isBadDniAttempt(rawDoc)) continue;
+
+    const nombre = String(cell(row, iNom) || "").trim();
+    const supervisor = String(cell(row, iSup) || "").trim();
+    const fundo = String(cell(row, iFundo) || "").trim();
+    const modulo = String(cell(row, iModulo) || "").trim();
+    const actividad = String(cell(row, iActividad) || "").trim();
+    const grupoRaw = String(cell(row, iGrupo) || "").trim();
+    const area = normalizeAreaGrupo(grupoRaw);
+    const horaInicioTexto = String(cell(row, iIni) || "").trim();
+    const horaFinTexto = String(cell(row, iFin) || "").trim();
+    let horaInicioMin = parseClockToMinutes(cell(row, iIni));
+    let horaFinMin = parseClockToMinutes(cell(row, iFin));
+    if (
+      horaInicioMin != null &&
+      horaFinMin != null &&
+      horaFinMin < horaInicioMin
+    ) {
+      horaFinMin += 1440;
+    }
+    let horasPago = parseHorasPagoCell(cell(row, iTotal));
+    if (
+      (horasPago == null || horasPago <= 0) &&
+      horaInicioMin != null &&
+      horaFinMin != null
+    ) {
+      horasPago = Math.round(((horaFinMin - horaInicioMin) / 60) * 1000) / 1000;
+    }
+
+    const key = `${dni || `raw:${String(rawDoc).trim()}`}|${fecha || "?"}`;
+    if (!people.has(key)) {
+      people.set(key, {
+        dni,
+        dniRaw: String(rawDoc).trim(),
+        trabajador: nombre,
+        supervisor,
+        fundo,
+        modulo,
+        actividad,
+        grupo: grupoRaw,
+        area,
+        fecha,
+        horaInicioTexto,
+        horaFinTexto,
+        horaInicioMin,
+        horaFinMin,
+        turns: [],
+        seenIni: new Set(),
+        totalHoras: 0,
+        base: "Asistencia",
+        source: "app",
+        dniInvalido: !dni
+      });
+    }
+    const prev = people.get(key);
+    if (supervisor && !prev.supervisor) prev.supervisor = supervisor;
+    if (fundo && !prev.fundo) prev.fundo = fundo;
+    if (modulo && !prev.modulo) prev.modulo = modulo;
+    if (actividad && !prev.actividad) prev.actividad = actividad;
+    if (grupoRaw && !prev.grupo) {
+      prev.grupo = grupoRaw;
+      prev.area = area || prev.area;
+    }
+    if (nombre && (!prev.trabajador || /^\d+$/.test(prev.trabajador))) {
+      prev.trabajador = nombre;
+    }
+
+    const iniKey = horaInicioMin != null ? String(horaInicioMin) : `row-${r}`;
+    if (!prev.seenIni.has(iniKey)) {
+      prev.seenIni.add(iniKey);
+      prev.turns.push({
+        ini: horaInicioMin,
+        fin: horaFinMin,
+        horas: horasPago,
+        iniTxt: formatMinutesClock(horaInicioMin),
+        finTxt: formatMinutesClock(horaFinMin),
+        actividad
+      });
+      if (horasPago != null && Number.isFinite(horasPago)) {
+        prev.totalHoras = Math.round((prev.totalHoras + horasPago) * 1000) / 1000;
+      }
+    }
+
+    if (
+      horaInicioMin != null &&
+      (prev.horaInicioMin == null || horaInicioMin < prev.horaInicioMin)
+    ) {
+      prev.horaInicioMin = horaInicioMin;
+      prev.horaInicioTexto = horaInicioTexto;
+    }
+    if (
+      horaFinMin != null &&
+      (prev.horaFinMin == null || horaFinMin > prev.horaFinMin)
+    ) {
+      prev.horaFinMin = horaFinMin;
+      prev.horaFinTexto = horaFinTexto;
+    }
+
+    if (fecha) fechas.add(fecha);
+    if (fundo) fundos.add(fundo);
+    if (actividad) actividades.add(actividad);
+    if (area) areas.add(area);
+  }
+
+  finalizeAgriPeople(people);
+
+  return {
+    base: "agri",
+    source: "detalle-asistencia",
+    fileName,
+    sheetName,
+    people: [...people.values()],
+    fechas: [...fechas],
+    fundos: [...fundos].sort((a, b) => a.localeCompare(b, "es")),
+    actividades: [...actividades].sort((a, b) => a.localeCompare(b, "es")),
+    areas: [...areas].sort((a, b) => a.localeCompare(b, "es")),
+    count: people.size
+  };
+}
+
+/** App Detalle Asistencia (preferido) o Agri Tracer legacy. */
 export async function parseAgriFile(file) {
   const buffer = await readFileBuffer(file);
   const XLSX = xlsx();
   const wb = XLSX.read(buffer, { type: "array", cellDates: true });
-  // Prefer Sheet1 (detalle); si no, primera hoja con Documento/Fecha
+
   let sheetName =
+    wb.SheetNames.find((n) => /asistencia|detalle/i.test(n)) ||
     wb.SheetNames.find((n) => /^sheet1$/i.test(n)) ||
     wb.SheetNames.find((n) => {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" });
-      return findHeaderRow(rows, ["documento"]) >= 0;
+      return (
+        findHeaderRow(rows, ["código empleado"]) >= 0 ||
+        findHeaderRow(rows, ["codigo empleado"]) >= 0 ||
+        findHeaderRow(rows, ["documento"]) >= 0
+      );
     }) ||
     wb.SheetNames[0];
+
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {
     header: 1,
     defval: "",
     raw: false
   });
+
+  // Formato App: Detalle de Asistencia
+  const isDetalleApp =
+    (findHeaderRow(rows, ["código empleado"]) >= 0 ||
+      findHeaderRow(rows, ["codigo empleado"]) >= 0) &&
+    (findHeaderRow(rows, ["h. inicio"]) >= 0 ||
+      findHeaderRow(rows, ["h.inicio"]) >= 0 ||
+      findHeaderRow(rows, ["grupo"]) >= 0);
+  if (isDetalleApp) {
+    return parseDetalleAsistenciaRows(rows, sheetName, file.name);
+  }
+
   const h = findHeaderRow(rows, ["documento"]);
-  if (h < 0) throw new Error("Agri Tracer: no se encontró cabecera con Documento.");
+  if (h < 0) {
+    throw new Error(
+      "No se reconoció el Excel. Usa Detalle de Asistencia (CÓDIGO EMPLEADO · H. INICIO) o Agri Tracer (Documento)."
+    );
+  }
 
   const header = rows[h];
   const iDoc = colIndex(header, "documento");
@@ -253,6 +515,7 @@ export async function parseAgriFile(file) {
   const iSup = colIndex(header, "supervisor");
   const iFundo = colIndex(header, "fundo");
   const iActividad = colIndex(header, "actividad");
+  const iGrupo = colIndex(header, "código grupo", "codigo grupo", "grupo");
   const iFecha = colIndex(header, "fecha");
   const iHorasPago = colIndex(header, "horas pago");
   // Preferir "Hora Inicio" / "Hora Fin" (no Real)
@@ -270,6 +533,7 @@ export async function parseAgriFile(file) {
   const fechas = new Set();
   const fundos = new Set();
   const actividades = new Set();
+  const areas = new Set();
 
   for (let r = h + 1; r < rows.length; r += 1) {
     const row = rows[r];
@@ -284,6 +548,8 @@ export async function parseAgriFile(file) {
     const supervisor = String(cell(row, iSup) || "").trim();
     const fundo = String(cell(row, iFundo) || "").trim();
     const actividad = String(cell(row, iActividad) || "").trim();
+    const grupoRaw = String(cell(row, iGrupo) || "").trim();
+    const area = normalizeAreaGrupo(grupoRaw);
     const horaInicioTexto = String(cell(row, iHoraInicio) || "").trim();
     const horaFinTexto = String(cell(row, iHoraFin) || "").trim();
     let horaInicioMin = parseClockToMinutes(cell(row, iHoraInicio));
@@ -313,6 +579,7 @@ export async function parseAgriFile(file) {
         supervisor,
         fundo,
         actividad,
+        grupo: grupoRaw,
         fecha,
         horaInicioTexto,
         horaFinTexto,
@@ -321,7 +588,9 @@ export async function parseAgriFile(file) {
         turns: [],
         seenIni: new Set(),
         totalHoras: 0,
-        base: "Agri Tracer",
+        base: "Reporte Horas",
+        source: "agri-tracer",
+        area,
         dniInvalido: !dni
       });
     }
@@ -329,6 +598,8 @@ export async function parseAgriFile(file) {
     if (supervisor && !prev.supervisor) prev.supervisor = supervisor;
     if (fundo && !prev.fundo) prev.fundo = fundo;
     if (actividad && !prev.actividad) prev.actividad = actividad;
+    if (grupoRaw && !prev.grupo) prev.grupo = grupoRaw;
+    if (area && !prev.area) prev.area = area;
     if (nombre && (!prev.trabajador || /^\d+$/.test(prev.trabajador))) prev.trabajador = nombre;
 
     const iniKey =
@@ -365,82 +636,49 @@ export async function parseAgriFile(file) {
     if (fecha) fechas.add(fecha);
     if (fundo) fundos.add(fundo);
     if (actividad) actividades.add(actividad);
+    if (area) areas.add(area);
   }
 
-  // Normalizar turnos: orden · (06:30|07:30)→12:00 + 13:00→18:06 = 9.6
-  const AM_STARTS = new Set([6 * 60 + 30, 7 * 60 + 30]);
-  const AM_END = 12 * 60;
-  const PM_START = 13 * 60;
-  const PM_END = 18 * 60 + 6;
-  const near = (a, b, tol = 8) => a != null && b != null && Math.abs(a - b) <= tol;
-
-  people.forEach((p) => {
-    p.turns = (p.turns || [])
-      .slice()
-      .sort((a, b) => (a.ini ?? 9999) - (b.ini ?? 9999));
-
-    const vals = p.turns.map((t) => t.horas).filter((n) => n != null && n > 0);
-    if (
-      vals.length >= 2 &&
-      vals.every((h) => Math.abs(h - vals[0]) <= 0.02) &&
-      Math.abs(vals[0] - HORA_TOTAL_BASE) <= 0.05
-    ) {
-      p.totalHoras = HORA_TOTAL_BASE;
-    }
-
-    const am = p.turns.find(
-      (t) => AM_STARTS.has(t.ini) && near(t.fin % 1440, AM_END)
-    );
-    const pm = p.turns.find(
-      (t) => near(t.ini, PM_START) && (t.fin % 1440) >= PM_END - 5
-    );
-    // 07:30→12:00 (4.5) + 13:00→18:06 (5.1) = 9.6 · 06:30 mañana va junto al mismo esquema
-    if (am && pm && am.ini === 7 * 60 + 30) {
-      p.totalHoras = HORA_TOTAL_BASE;
-    } else if (am && pm) {
-      const amH = (AM_END - am.ini) / 60;
-      const pmH = (PM_END - PM_START) / 60;
-      p.totalHoras = Math.round((amH + pmH) * 1000) / 1000;
-      if (Math.abs(p.totalHoras - HORA_TOTAL_BASE) <= 0.05) {
-        p.totalHoras = HORA_TOTAL_BASE;
-      }
-    } else if (!p.totalHoras && vals.length) {
-      p.totalHoras = Math.round(vals.reduce((s, n) => s + n, 0) * 1000) / 1000;
-    }
-
-    if (Math.abs((p.totalHoras || 0) - HORA_TOTAL_BASE) <= 0.05) {
-      p.totalHoras = HORA_TOTAL_BASE;
-    }
-    p.horaTotal = formatHoraTotal(p.totalHoras);
-    p.horaTotalNum = p.totalHoras;
-    delete p.seenIni;
-  });
+  finalizeAgriPeople(people);
 
   return {
     base: "agri",
+    source: "agri-tracer",
     fileName: file.name,
     sheetName,
     people: [...people.values()],
     fechas: [...fechas],
     fundos: [...fundos].sort((a, b) => a.localeCompare(b, "es")),
     actividades: [...actividades].sort((a, b) => a.localeCompare(b, "es")),
+    areas: [...areas].sort((a, b) => a.localeCompare(b, "es")),
     count: people.size
   };
 }
 
-/** Molinete · RptAsistencias · CODIGO + FECHA (col K). */
+/** Molinete / CAS · LISTADO DE ASISTENCIAS · CODIGO + FECHA|F.INGRESO. */
 export async function parseMolineteFile(file) {
   const buffer = await readFileBuffer(file);
   const { rows, sheetName } = sheetToMatrix(buffer);
-  const h = findHeaderRow(rows, ["codigo", "fecha"]);
-  if (h < 0) throw new Error("CAS: no se encontró cabecera CODIGO/FECHA.");
+
+  // Cabecera: CODIGO + (FECHA | F.INGRESO | F.SALIDA)
+  let h = findHeaderRow(rows, ["codigo", "fecha"]);
+  if (h < 0) h = findHeaderRow(rows, ["codigo", "f.ingreso"]);
+  if (h < 0) h = findHeaderRow(rows, ["código", "f.ingreso"]);
+  if (h < 0) h = findHeaderRow(rows, ["codigo", "f.salida"]);
+  if (h < 0) h = findHeaderRow(rows, ["codigo"]);
+  if (h < 0) throw new Error("CAS: no se encontró cabecera CODIGO.");
 
   const header = rows[h];
   const iCod = colIndex(header, "codigo", "código");
   const iNom = colIndex(header, "trabajador");
+  // Fecha dedicada (col K legacy) o embebida en F.INGRESO / F.SALIDA
   const iFecha = colIndex(header, "fecha");
-  const iEnt = colIndex(header, "h.entrada", "entrada");
-  const iSal = colIndex(header, "h.salida", "salida");
+  const iFIng = colIndex(header, "f.ingreso", "fingreso", "fecha ingreso", "ingreso");
+  const iFSal = colIndex(header, "f.salida", "fsalida", "fecha salida");
+  const iEnt = colIndex(header, "h.entrada", "h.entrada", "entrada");
+  const iSal = colIndex(header, "h.salida", "h.salida", "salida");
+
+  if (iCod < 0) throw new Error("CAS: no se encontró columna CODIGO.");
 
   const people = new Map();
   const fechas = new Set();
@@ -451,13 +689,23 @@ export async function parseMolineteFile(file) {
     const raw = cell(row, iCod);
     if (isNoiseDoc(raw)) continue;
     const dni = normalizeDni(raw);
-    const fecha = normalizeFecha(cell(row, iFecha));
+
+    const rawFecha =
+      (iFecha >= 0 ? cell(row, iFecha) : "") ||
+      (iFIng >= 0 ? cell(row, iFIng) : "") ||
+      (iFSal >= 0 ? cell(row, iFSal) : "");
+    const fecha = normalizeFecha(rawFecha);
     if (!dni && !isBadDniAttempt(raw)) continue;
+
     const nombre = String(cell(row, iNom) || "").trim();
-    const horaEntradaTexto = String(cell(row, iEnt) || "").trim();
-    const horaSalidaTexto = String(cell(row, iSal) || "").trim();
-    let horaEntradaMin = parseClockToMinutes(cell(row, iEnt));
-    let horaSalidaMin = parseClockToMinutes(cell(row, iSal));
+
+    // Preferir H.ENTRADA/H.SALIDA; si no, usar F.INGRESO / F.SALIDA (fecha+hora)
+    const entSrc = iEnt >= 0 ? cell(row, iEnt) : iFIng >= 0 ? cell(row, iFIng) : "";
+    const salSrc = iSal >= 0 ? cell(row, iSal) : iFSal >= 0 ? cell(row, iFSal) : "";
+    const horaEntradaTexto = String(entSrc || "").trim();
+    const horaSalidaTexto = String(salSrc || "").trim();
+    let horaEntradaMin = parseClockToMinutes(entSrc);
+    let horaSalidaMin = parseClockToMinutes(salSrc);
     if (
       horaEntradaMin != null &&
       horaSalidaMin != null &&

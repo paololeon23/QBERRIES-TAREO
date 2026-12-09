@@ -267,6 +267,7 @@ export function validateDataset(parsed) {
         documento: sample.documento,
         trabajador: sample.trabajador,
         supervisor: sample.supervisor,
+        actividad: sample.actividad || "",
         day: HOURS_LABEL,
         hours: rounded,
         reason: "menor_9_6",
@@ -450,10 +451,18 @@ export function validateDataset(parsed) {
       }
     }
 
+    // Suma < 9.6 = posible pase: el horario irregular (salida temprana / inicio raro)
+    // NO debe pasar a “error” o no aparecen en Posibles salidas.
+    const esPosiblePase = group.some(
+      (r) =>
+        r.flags.includes("posible-salida") ||
+        r.dayFlags?.[HOURS_LABEL] === "posible-salida"
+    );
+
     if (hardProblems.length) {
       group.forEach((row) => {
-        if (!row.flags.includes("rojo")) row.flags.push("rojo");
         if (!row.flags.includes("horario")) row.flags.push("horario");
+        if (!esPosiblePase && !row.flags.includes("rojo")) row.flags.push("rojo");
       });
       findings.horario.push({
         documento: sample?.documento,
@@ -463,14 +472,21 @@ export function validateDataset(parsed) {
         detalle: [...new Set(hardProblems)].join("; "),
         inicios: ordered.map((r) => r.horaInicioTexto).join(" / "),
         fines: ordered.map((r) => r.horaFinTexto).join(" / "),
-        rowIndex: sample?.rowIndex
+        rowIndex: sample?.rowIndex,
+        posiblePase: esPosiblePase
       });
       return;
     }
 
     if (softProblems.length) {
       group.forEach((row) => {
-        if (!row.flags.includes("rojo") && !row.flags.includes("aviso")) row.flags.push("aviso");
+        if (
+          !esPosiblePase &&
+          !row.flags.includes("rojo") &&
+          !row.flags.includes("aviso")
+        ) {
+          row.flags.push("aviso");
+        }
         if (!row.flags.includes("horario")) row.flags.push("horario");
       });
     }
@@ -726,13 +742,25 @@ export function validateDataset(parsed) {
     }
 
     row.tipoBucket = detectTipoBucket(row);
-    row.status = row.flags.includes("rojo")
-      ? "rojo"
-      : row.flags.includes("aviso")
-        ? "aviso"
-        : row.flags.includes("posible-salida")
-          ? "posible-salida"
-          : "ok";
+    // Posible pase (suma < 9.6) gana sobre horario irregular; no sobre datos rotos / cruce.
+    const hardBlock =
+      row.flags.includes("cruce") ||
+      row.flags.includes("ceco") ||
+      row.flags.includes("sin-documento") ||
+      row.flags.includes("sin-trabajador") ||
+      row.flags.includes("actividad-invalida") ||
+      row.flags.includes("equipo-incompleto");
+    if (row.flags.includes("posible-salida") && !hardBlock) {
+      row.status = "posible-salida";
+    } else if (row.flags.includes("rojo")) {
+      row.status = "rojo";
+    } else if (row.flags.includes("aviso")) {
+      row.status = "aviso";
+    } else if (row.flags.includes("posible-salida")) {
+      row.status = "posible-salida";
+    } else {
+      row.status = "ok";
+    }
   });
 
   // Equipo de supervisor: si tarean SUPERVISOR DE COSECHA, el grupo debe tener

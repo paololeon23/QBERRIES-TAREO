@@ -1,7 +1,7 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
 import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261208area1";
-import { validateDataset } from "./validacion-rules.js?v=20261208doble3";
+import { validateDataset } from "./validacion-rules.js?v=20261209pase1";
 import {
   isFillingTareoFilters,
   populateFilters,
@@ -24,7 +24,8 @@ import {
   syncActividadFilterButton,
   matchVariedadFilter,
   setLoteVariedadResolver
-} from "./validacion-table.js?v=20261208doble3";
+} from "./validacion-table.js?v=20261209pase1";
+import { actividadHorarioKey } from "./horarios-cosecha.js?v=20261207estiba0730";
 import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20261206sup1";
 import {
   openResumenModal,
@@ -847,9 +848,31 @@ function enterPaseFocusMode() {
   state.savedFiltersBeforePaseFocus = readFilters();
   state.paseFocusMode = true;
   populateFilters(state, { paseOnly: true });
+
+  // Incluir todas las actividades que aparecen en posibles salidas
+  // (Documento · Trabajador · Actividad · Suma de Horas Pago)
+  const paseRows = (state.validated.rows || []).filter(
+    (r) => r.status === "posible-salida"
+  );
+  const { available } = getActividadFilterState();
+  const paseKeys = new Set(
+    paseRows
+      .map((r) => actividadHorarioKey(r.actividad))
+      .filter(Boolean)
+  );
+  const hasBlank = paseRows.some((r) => !String(r.actividad || "").trim());
+  const selected = available.filter((opt) => {
+    if (opt === "(Sin actividad)") return hasBlank;
+    return paseKeys.has(actividadHorarioKey(opt));
+  });
+  if (selected.length) setSelectedActividades(selected);
+
   applyFiltersObject({
     ...state.savedFiltersBeforePaseFocus,
-    estado: "posible-salida"
+    estado: "posible-salida",
+    actividades: selected.length
+      ? selected
+      : state.savedFiltersBeforePaseFocus.actividades
   });
   lockEstadoFilter("posible-salida", "Posible pase &lt; 9.6");
   refreshView();
