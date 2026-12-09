@@ -252,6 +252,7 @@ export async function parseAgriFile(file) {
   const iNom = colIndex(header, "trabajador");
   const iSup = colIndex(header, "supervisor");
   const iFundo = colIndex(header, "fundo");
+  const iActividad = colIndex(header, "actividad");
   const iFecha = colIndex(header, "fecha");
   const iHorasPago = colIndex(header, "horas pago");
   // Preferir "Hora Inicio" / "Hora Fin" (no Real)
@@ -268,6 +269,7 @@ export async function parseAgriFile(file) {
   const people = new Map();
   const fechas = new Set();
   const fundos = new Set();
+  const actividades = new Set();
 
   for (let r = h + 1; r < rows.length; r += 1) {
     const row = rows[r];
@@ -281,6 +283,7 @@ export async function parseAgriFile(file) {
     const nombre = String(cell(row, iNom) || "").trim();
     const supervisor = String(cell(row, iSup) || "").trim();
     const fundo = String(cell(row, iFundo) || "").trim();
+    const actividad = String(cell(row, iActividad) || "").trim();
     const horaInicioTexto = String(cell(row, iHoraInicio) || "").trim();
     const horaFinTexto = String(cell(row, iHoraFin) || "").trim();
     let horaInicioMin = parseClockToMinutes(cell(row, iHoraInicio));
@@ -309,6 +312,7 @@ export async function parseAgriFile(file) {
         trabajador: nombre,
         supervisor,
         fundo,
+        actividad,
         fecha,
         horaInicioTexto,
         horaFinTexto,
@@ -324,6 +328,7 @@ export async function parseAgriFile(file) {
     const prev = people.get(key);
     if (supervisor && !prev.supervisor) prev.supervisor = supervisor;
     if (fundo && !prev.fundo) prev.fundo = fundo;
+    if (actividad && !prev.actividad) prev.actividad = actividad;
     if (nombre && (!prev.trabajador || /^\d+$/.test(prev.trabajador))) prev.trabajador = nombre;
 
     const iniKey =
@@ -359,6 +364,7 @@ export async function parseAgriFile(file) {
 
     if (fecha) fechas.add(fecha);
     if (fundo) fundos.add(fundo);
+    if (actividad) actividades.add(actividad);
   }
 
   // Normalizar turnos: orden · (06:30|07:30)→12:00 + 13:00→18:06 = 9.6
@@ -417,6 +423,7 @@ export async function parseAgriFile(file) {
     people: [...people.values()],
     fechas: [...fechas],
     fundos: [...fundos].sort((a, b) => a.localeCompare(b, "es")),
+    actividades: [...actividades].sort((a, b) => a.localeCompare(b, "es")),
     count: people.size
   };
 }
@@ -426,7 +433,7 @@ export async function parseMolineteFile(file) {
   const buffer = await readFileBuffer(file);
   const { rows, sheetName } = sheetToMatrix(buffer);
   const h = findHeaderRow(rows, ["codigo", "fecha"]);
-  if (h < 0) throw new Error("Molinete: no se encontró cabecera CODIGO/FECHA.");
+  if (h < 0) throw new Error("CAS: no se encontró cabecera CODIGO/FECHA.");
 
   const header = rows[h];
   const iCod = colIndex(header, "codigo", "código");
@@ -471,7 +478,7 @@ export async function parseMolineteFile(file) {
         horaSalidaTexto,
         horaEntradaMin,
         horaSalidaMin,
-        base: "Molinete",
+        base: "CAS",
         dniInvalido: !dni
       });
     }

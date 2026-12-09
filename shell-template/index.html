@@ -53,7 +53,7 @@
     <link rel="stylesheet" href="css/pases.css?v=20261208formal1" />
     <link rel="stylesheet" href="css/reporte-trabajadores.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/produccion.css?v=20261208nocump2" />
-    <link rel="stylesheet" href="css/verificacion.css?v=20261208cruce15" />
+    <link rel="stylesheet" href="css/verificacion.css?v=20261208cruce19" />
     <link rel="stylesheet" href="css/jarras.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/unificacion-jarras.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/inicio.css?v=20261206ui1" />
@@ -915,33 +915,9 @@
           <!-- VERIFICACIÓN (4 bases) -->
           <section class="view" id="viewVerificacion" data-view="verificacion" hidden>
             <div class="verif">
-              <header class="verif-hero">
-                <div class="verif-hero__copy">
-                  <p class="verif-hero__eyebrow">QBerries · Cruce de bases</p>
-                  <h2 class="verif-hero__title">Verificación</h2>
-                  <p class="verif-hero__sub">
-                    Con <strong>Agri Tracer + Molinete</strong> ya puedes verificar (lo fundamental: Molinete con inicio y sin Agri).
-                    Almuerzo y Jarras son opcionales.
-                  </p>
-                </div>
-                <div class="verif-hero__aside" aria-label="Fecha del cruce">
-                  <span class="verif-fecha__label">Fecha del cruce</span>
-                  <span class="verif-fecha__value" id="verifFechaCruce">—</span>
-                  <span class="verif-fecha__hint" id="verifFechaHint">Se toma al cargar los archivos</span>
-                </div>
-              </header>
-
-              <div class="verif-rules" aria-label="Reglas de validación">
-                <span class="verif-rules__item verif-rules__item--hot"><strong>1</strong> Molinete sin tareo Agri</span>
-                <span class="verif-rules__item"><strong>2</strong> Otros errores (Agri sin Molinete, jarras…)</span>
-                <span class="verif-rules__item"><strong>3</strong> Observaciones horario / sin marcaje</span>
-                <span class="verif-rules__item"><strong>4</strong> Conformes Agri ↔ Molinete</span>
-              </div>
-
               <div class="verif-progress" aria-label="Avance de carga">
                 <div class="verif-progress__top">
                   <span class="verif-progress__label">Carga de bases</span>
-                  <span class="verif-progress__pct" id="verifProgressPct">0%</span>
                 </div>
                 <div class="mod-card-bar mod-card-bar--lg" aria-hidden="true">
                   <span id="verifProgressFill" data-bar-pct="0" style="width: 0%"></span>
@@ -962,7 +938,6 @@
                   </label>
                   <div class="verif-files" id="verifFilesAgri" hidden></div>
                   <div class="verif-slot__bar-row">
-                    <span class="verif-slot__bar-pct" id="verifPctAgri">0%</span>
                     <div class="mod-card-bar" aria-hidden="true">
                       <span id="verifBarAgri" data-bar-pct="0" style="width: 0%"></span>
                     </div>
@@ -973,7 +948,7 @@
                 <article class="verif-slot mod-card" data-slot="molinete" data-required="true">
                   <div class="verif-slot__head">
                     <span class="verif-slot__badge verif-slot__badge--req">Obligatorio</span>
-                    <h3 class="verif-slot__title">Molinete</h3>
+                    <h3 class="verif-slot__title">CAS</h3>
                     <p class="verif-slot__meta">Fecha K · Código</p>
                   </div>
                   <label class="verif-drop" id="verifDropMolinete" for="verifInputMolinete">
@@ -983,7 +958,6 @@
                   </label>
                   <div class="verif-files" id="verifFilesMolinete" hidden></div>
                   <div class="verif-slot__bar-row">
-                    <span class="verif-slot__bar-pct" id="verifPctMolinete">0%</span>
                     <div class="mod-card-bar" aria-hidden="true">
                       <span id="verifBarMolinete" data-bar-pct="0" style="width: 0%"></span>
                     </div>
@@ -1004,7 +978,6 @@
                   </label>
                   <div class="verif-files" id="verifFilesAlmuerzo" hidden></div>
                   <div class="verif-slot__bar-row">
-                    <span class="verif-slot__bar-pct" id="verifPctAlmuerzo">0%</span>
                     <div class="mod-card-bar" aria-hidden="true">
                       <span id="verifBarAlmuerzo" data-bar-pct="0" style="width: 0%"></span>
                     </div>
@@ -1029,7 +1002,6 @@
                     + Agregar otro
                   </button>
                   <div class="verif-slot__bar-row">
-                    <span class="verif-slot__bar-pct" id="verifPctJarras">0%</span>
                     <div class="mod-card-bar" aria-hidden="true">
                       <span id="verifBarJarras" data-bar-pct="0" style="width: 0%"></span>
                     </div>
@@ -1039,12 +1011,6 @@
               </div>
 
               <div class="verif-actions">
-                <label class="verif-actions__filter" for="verifFltFundo">
-                  <span class="verif-actions__filter-label">Fundo</span>
-                  <select id="verifFltFundo" class="verif-actions__select" disabled>
-                    <option value="">Todos los fundos</option>
-                  </select>
-                </label>
                 <div class="verif-actions__btns">
                   <button type="button" class="btn btn--ghost" id="btnVerifLimpiar">Limpiar todo</button>
                   <button type="button" class="btn btn--ghost" id="btnVerifCaptura" disabled title="Captura la pestaña activa">
@@ -1058,34 +1024,25 @@
               <p class="verif-status" id="verifStatus" hidden></p>
 
               <section class="verif-result" id="verifResult" aria-live="polite">
-                <div class="verif-result__kpis" id="verifKpis" hidden>
-                  <div class="verif-kpi verif-kpi--hot">
-                    <span class="verif-kpi__label">Molinete sin Agri</span>
-                    <span class="verif-kpi__value verif-kpi__value--bad" id="verifKpiMolSinAgri">0</span>
-                  </div>
-                  <div class="verif-kpi">
-                    <span class="verif-kpi__label">Otros errores</span>
-                    <span class="verif-kpi__value verif-kpi__value--bad" id="verifKpiBad">0</span>
-                  </div>
-                  <div class="verif-kpi">
-                    <span class="verif-kpi__label">Observaciones</span>
-                    <span class="verif-kpi__value verif-kpi__value--warn" id="verifKpiObs">0</span>
-                  </div>
-                  <div class="verif-kpi">
-                    <span class="verif-kpi__label">Conformes</span>
-                    <span class="verif-kpi__value verif-kpi__value--ok" id="verifKpiOk">0</span>
-                  </div>
-                  <div class="verif-kpi">
-                    <span class="verif-kpi__label">Agri / Molinete</span>
-                    <span class="verif-kpi__value" id="verifKpiAgriMol">0</span>
-                  </div>
-                </div>
-
                 <div class="verif-toolbar" id="verifToolbar" hidden>
+                  <div class="verif-toolbar__filters">
+                    <label class="verif-toolbar__filter" for="verifFltFundo">
+                      <span class="verif-toolbar__filter-label">Fundo</span>
+                      <select id="verifFltFundo" class="verif-toolbar__select" disabled>
+                        <option value="">Todos los fundos</option>
+                      </select>
+                    </label>
+                    <label class="verif-toolbar__filter" for="verifFltActividad">
+                      <span class="verif-toolbar__filter-label">Actividad</span>
+                      <select id="verifFltActividad" class="verif-toolbar__select" disabled>
+                        <option value="">Todas las actividades</option>
+                      </select>
+                    </label>
+                  </div>
                   <div class="verif-toolbar__tabs" role="tablist">
-                    <button type="button" class="verif-tab is-active" data-verif-tab="mol-sin-agri" id="verifTabMolSin" title="Tiene Molinete y no está tareado en Agri Tracer">Molinete sin Agri</button>
-                    <button type="button" class="verif-tab" data-verif-tab="otros" id="verifTabOtros" title="Agri sin Molinete, jarras, almuerzo, DNI… (sin Molinete-sin-Agri)">Otros errores</button>
-                    <button type="button" class="verif-tab" data-verif-tab="obs" id="verifTabObs" title="Horarios Agri↔Molinete fuera de tolerancia o sin marcaje">Observaciones</button>
+                    <button type="button" class="verif-tab is-active" data-verif-tab="mol-sin-agri" id="verifTabMolSin" title="Tiene CAS y no está tareado en Agri Tracer">CAS sin Agri</button>
+                    <button type="button" class="verif-tab" data-verif-tab="otros" id="verifTabOtros" title="Agri sin CAS, jarras, almuerzo, DNI…">Otros errores</button>
+                    <button type="button" class="verif-tab" data-verif-tab="obs" id="verifTabObs" title="Horarios Agri↔CAS fuera de tolerancia o sin marcaje">Observaciones</button>
                     <button type="button" class="verif-tab" data-verif-tab="ok" id="verifTabOk">Conformes</button>
                   </div>
                 </div>
@@ -1106,11 +1063,12 @@
                             <th>Trabajador</th>
                             <th>Supervisor</th>
                             <th>Fundo</th>
+                            <th>Actividad</th>
                             <th>Fecha</th>
                             <th class="verif-th-agri">Agri ini</th>
                             <th class="verif-th-agri">Agri fin</th>
-                            <th class="verif-th-mol">Mol ini</th>
-                            <th class="verif-th-mol">Mol fin</th>
+                            <th class="verif-th-mol">Cas ini</th>
+                            <th class="verif-th-mol">Cas fin</th>
                             <th>Hora total</th>
                             <th>Detalle</th>
                           </tr>
@@ -1916,7 +1874,7 @@
     <script type="module" src="js/validacion-app.js?v=20261208doble3"></script>
     <script type="module" src="js/distribucion-app.js?v=20261208doble1"></script>
     <script type="module" src="js/reporte-trabajadores-app.js?v=20260921ok1"></script>
-    <script type="module" src="js/verificacion-app.js?v=20261208cruce15"></script>
+    <script type="module" src="js/verificacion-app.js?v=20261208cruce19"></script>
     <script type="module" src="js/jarras-app.js?v=20260921ok1"></script>
     <script src="js/unificacion-jarras-app.js?v=20260921ok1"></script>
     <script src="js/inicio-app.js?v=20260908prod1"></script>

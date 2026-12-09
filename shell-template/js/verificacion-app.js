@@ -7,8 +7,8 @@ import {
   parseMolineteFile,
   parseAlmuerzoFile,
   parseJarrasFiles
-} from "./verificacion-parser.js?v=20261208cruce15";
-import { runCruce } from "./verificacion-rules.js?v=20261208cruce15";
+} from "./verificacion-parser.js?v=20261208cruce19";
+import { runCruce } from "./verificacion-rules.js?v=20261208cruce19";
 
 const MAX_JARRAS = 3;
 const SLOTS = ["agri", "molinete", "almuerzo", "jarras"];
@@ -23,6 +23,7 @@ const state = {
   busy: false,
   tab: "mol-sin-agri",
   fundo: "",
+  actividad: "",
   empleadosDnis: new Set()
 };
 
@@ -101,7 +102,6 @@ function totalTarget() {
 function paintBar(slotKey, value) {
   const isTotal = slotKey === "total";
   const el = isTotal ? $("verifProgressFill") : $(`verifBar${cap(slotKey)}`);
-  const pctLabel = isTotal ? $("verifProgressPct") : $(`verifPct${cap(slotKey)}`);
   if (!el) return;
 
   const rounded = Math.round(value * 100) / 100;
@@ -109,22 +109,19 @@ function paintBar(slotKey, value) {
   el.style.width = `${rounded}%`;
   el.classList.toggle("is-live", rounded > 0.05 && rounded < 99.5);
   el.classList.toggle("is-full", rounded >= 99.5);
-
-  if (pctLabel) {
-    pctLabel.textContent = `${rounded.toFixed(rounded > 0 && rounded < 100 ? 2 : 0)}%`;
-  }
+  // Sin números %: solo se mueve la barra
 }
 
 /**
- * Idle corporativo: onda suave 6–22% mientras no hay archivo.
- * Con archivo: sube hacia el target real.
+ * Idle: onda lenta 8–24% sin archivo.
+ * Con archivo: sube despacio al 100%.
  */
 function computeLiveTarget(slot, tSec) {
   const hard = slotTarget(slot);
   if (hard > 0) return hard;
   const b = bars[slot];
-  const wave = (Math.sin(tSec * 0.85 + b.phase) + 1) / 2; // 0..1
-  return 6 + wave * 16.5; // ~6% .. 22.5%
+  const wave = (Math.sin(tSec * 0.28 + b.phase) + 1) / 2; // 0..1 · más lento
+  return 8 + wave * 16; // ~8% .. 24%
 }
 
 function tick(ts) {
@@ -135,19 +132,19 @@ function tick(ts) {
 
   SLOTS.forEach((slot) => {
     bars[slot].target = computeLiveTarget(slot, tSec);
-    const speed = slotLoaded(slot) ? 3.2 : 1.6;
+    // Lerp suave: sube/baja lento (sin números saltando)
+    const speed = slotLoaded(slot) ? 0.85 : 0.38;
     bars[slot].current += (bars[slot].target - bars[slot].current) * Math.min(1, speed * dt);
     paintBar(slot, bars[slot].current);
   });
 
   bars.total.target = totalTarget();
-  // Si aún no hay nada cargado, total sigue el promedio visual idle (más bajo)
   if (bars.total.target <= 0) {
     const avg =
       SLOTS.reduce((s, k) => s + bars[k].current, 0) / SLOTS.length;
     bars.total.target = avg * 0.35;
   }
-  bars.total.current += (bars.total.target - bars.total.current) * Math.min(1, 2.4 * dt);
+  bars.total.current += (bars.total.target - bars.total.current) * Math.min(1, 0.55 * dt);
   paintBar("total", bars.total.current);
 
   rafId = requestAnimationFrame(tick);
@@ -265,21 +262,6 @@ function syncUi() {
   const ready = Boolean(state.agri && state.molinete);
   const btn = $("btnVerifCorrer");
   if (btn) btn.disabled = !ready;
-
-  const fechaEl = $("verifFechaCruce");
-  const hintEl = $("verifFechaHint");
-  if (fechaEl && hintEl) {
-    if (ready) {
-      fechaEl.textContent = "Pendiente";
-      hintEl.textContent = "Listo para verificar";
-    } else if (state.agri || state.molinete || state.almuerzo || state.jarras.length) {
-      fechaEl.textContent = "—";
-      hintEl.textContent = "Completa Agri Tracer y Molinete";
-    } else {
-      fechaEl.textContent = "—";
-      hintEl.textContent = "Carga Agri Tracer y Molinete";
-    }
-  }
 }
 
 function clearSlot(slot) {
@@ -316,7 +298,7 @@ function hideResult() {
   state.result = null;
   state.tab = "mol-sin-agri";
   state.fundo = "";
-  $("verifKpis")?.setAttribute("hidden", "");
+  state.actividad = "";
   $("verifToolbar")?.setAttribute("hidden", "");
   $("verifTableShell")?.setAttribute("hidden", "");
   const body = $("verifTableBody");
@@ -326,11 +308,11 @@ function hideResult() {
     flt.innerHTML = `<option value="">Todos los fundos</option>`;
     flt.disabled = true;
   }
-  setKpi("verifKpiOk", "0");
-  setKpi("verifKpiBad", "0");
-  setKpi("verifKpiObs", "0");
-  setKpi("verifKpiMolSinAgri", "0");
-  setKpi("verifKpiAgriMol", "0");
+  const fltAct = $("verifFltActividad");
+  if (fltAct) {
+    fltAct.innerHTML = `<option value="">Todas las actividades</option>`;
+    fltAct.disabled = true;
+  }
   const capBtn = $("btnVerifCaptura");
   if (capBtn) capBtn.disabled = true;
   $("verifCaptureMeta")?.setAttribute("hidden", "");
@@ -440,11 +422,6 @@ function bindJarrasAdd() {
   });
 }
 
-function setKpi(id, v) {
-  const el = $(id);
-  if (el) el.textContent = String(v);
-}
-
 function fillFundoFilter(fundos) {
   const flt = $("verifFltFundo");
   if (!flt) return;
@@ -456,6 +433,25 @@ function fillFundoFilter(fundos) {
   flt.value = cur && list.includes(cur) ? cur : "";
   state.fundo = flt.value;
   flt.disabled = list.length === 0;
+}
+
+function fillActividadFilter(actividades) {
+  const flt = $("verifFltActividad");
+  if (!flt) return;
+  const cur = state.actividad || "";
+  const list = actividades || [];
+  flt.innerHTML =
+    `<option value="">Todas las actividades</option>` +
+    list.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
+  flt.value = cur && list.includes(cur) ? cur : "";
+  state.actividad = flt.value;
+  flt.disabled = list.length === 0;
+}
+
+function rowMatchesFilters(r) {
+  if (state.fundo && String(r.fundo || "") !== state.fundo) return false;
+  if (state.actividad && String(r.actividad || "") !== state.actividad) return false;
+  return true;
 }
 
 function rowsForTab(result) {
@@ -473,7 +469,7 @@ function rowsForTab(result) {
 
 function tabLabel() {
   const map = {
-    "mol-sin-agri": "Molinete sin Agri",
+    "mol-sin-agri": "CAS sin Agri",
     otros: "Otros errores",
     inc: "Otros errores",
     obs: "Observaciones",
@@ -504,15 +500,14 @@ function syncCaptureMeta() {
   const result = state.result;
   if (!meta || !title || !sub || !result) return;
   meta.hidden = false;
-  const n = rowsForTab(result).filter((r) =>
-    state.fundo ? String(r.fundo || "") === state.fundo : true
-  ).length;
+  const n = rowsForTab(result).filter(rowMatchesFilters).length;
   title.textContent = `QBerries · Verificación · ${tabLabel()}`;
   sub.innerHTML = [
     `<span>Fecha cruce: <strong>${escapeHtml(result.fechaCruce || "—")}</strong></span>`,
     `<span>Fundo: <strong>${escapeHtml(state.fundo || "Todos")}</strong></span>`,
+    `<span>Actividad: <strong>${escapeHtml(state.actividad || "Todas")}</strong></span>`,
     `<span>Filas en vista: <strong>${n}</strong></span>`,
-    `<span>Molinete sin Agri: <strong>${result.totalMolineteSinAgri || 0}</strong></span>`,
+    `<span>CAS sin Agri: <strong>${result.totalMolineteSinAgri || 0}</strong></span>`,
     `<span>Otros errores: <strong>${result.totalOtrosErrores || 0}</strong></span>`,
     `<span>Observaciones: <strong>${result.totalObservaciones || 0}</strong></span>`,
     `<span>Conformes: <strong>${result.totalConformes}</strong></span>`,
@@ -527,15 +522,12 @@ function paintTable() {
   if (!shell || !body || !result) return;
   shell.hidden = false;
 
-  let rows = rowsForTab(result);
-  if (state.fundo) {
-    rows = rows.filter((r) => String(r.fundo || "") === state.fundo);
-  }
+  let rows = rowsForTab(result).filter(rowMatchesFilters);
 
   syncCaptureMeta();
 
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="11" class="verif-table__empty">Sin registros en esta vista.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="12" class="verif-table__empty">Sin registros en esta vista.</td></tr>`;
     return;
   }
 
@@ -553,6 +545,7 @@ function paintTable() {
         <td class="verif-td-name">${escapeHtml(r.trabajador || "—")}</td>
         <td class="verif-td-name">${escapeHtml(r.supervisor || "—")}</td>
         <td>${escapeHtml(r.fundo || "—")}</td>
+        <td class="verif-td-name">${escapeHtml(r.actividad || "—")}</td>
         <td>${escapeHtml(r.fecha || "—")}</td>
         ${timeCell(r.agriIni, "agri")}
         ${timeCell(r.agriFin, "agri")}
@@ -627,12 +620,11 @@ async function onTomarImagen() {
     link.href = canvas.toDataURL("image/png");
     link.click();
 
-    const n = rowsForTab(state.result).filter((r) =>
-      state.fundo ? String(r.fundo || "") === state.fundo : true
-    ).length;
+    const n = rowsForTab(state.result).filter(rowMatchesFilters).length;
     setStatus(
       `Imagen guardada: ${name} · pestaña ${tabLabel()} · ${n} fila(s)` +
-        (state.fundo ? ` · fundo ${state.fundo}` : ""),
+        (state.fundo ? ` · fundo ${state.fundo}` : "") +
+        (state.actividad ? ` · act. ${state.actividad}` : ""),
       "ok"
     );
   } catch (err) {
@@ -651,34 +643,13 @@ async function onTomarImagen() {
 function renderCruceResult(result) {
   state.result = result;
 
-  const fechaEl = $("verifFechaCruce");
-  const hintEl = $("verifFechaHint");
-  if (fechaEl) fechaEl.textContent = result.fechaCruce || "—";
-  if (hintEl) {
-    hintEl.textContent = result.fechaCruce
-      ? result.fechaAyer
-        ? `Solo verifica ${result.fechaCruce} · supervisor/fundo del ${result.fechaAyer} si falta`
-        : `Solo verifica ${result.fechaCruce} (DNI + Fecha)`
-      : "No se pudo determinar la fecha";
-  }
-
-  const kpis = $("verifKpis");
-  if (kpis) kpis.hidden = false;
   const toolbar = $("verifToolbar");
   if (toolbar) toolbar.hidden = false;
   const capBtn = $("btnVerifCaptura");
   if (capBtn) capBtn.disabled = false;
 
-  setKpi("verifKpiMolSinAgri", result.totalMolineteSinAgri || 0);
-  setKpi("verifKpiOk", result.totalConformes);
-  setKpi("verifKpiBad", result.totalOtrosErrores || 0);
-  setKpi("verifKpiObs", result.totalObservaciones || 0);
-  setKpi(
-    "verifKpiAgriMol",
-    `${result.counts.agri}/${result.counts.molinete}`
-  );
-
   fillFundoFilter(result.fundos || []);
+  fillActividadFilter(result.actividades || []);
   if (result.totalMolineteSinAgri > 0) state.tab = "mol-sin-agri";
   else if (result.totalOtrosErrores > 0) state.tab = "otros";
   else if (result.totalObservaciones > 0) state.tab = "obs";
@@ -713,7 +684,7 @@ async function ensureEmpleadosCatalog() {
 async function onVerificar() {
   if (state.busy) return;
   if (!state.agri || !state.molinete) {
-    setStatus("Faltan bases obligatorias: Agri Tracer y Molinete.", "error");
+    setStatus("Faltan bases obligatorias: Agri Tracer y CAS.", "error");
     return;
   }
 
@@ -742,7 +713,7 @@ async function onVerificar() {
     const kind = result.totalInconsistencias ? "" : "ok";
     setStatus(
       `Cruce ${result.fechaCruce || "sin fecha"} · ` +
-        `${result.totalMolineteSinAgri || 0} Molinete sin Agri · ` +
+        `${result.totalMolineteSinAgri || 0} CAS sin Agri · ` +
         `${result.totalOtrosErrores || 0} otros errores · ` +
         `${result.totalObservaciones || 0} observaciones · ` +
         `${result.totalConformes} conformes` +
@@ -785,6 +756,10 @@ function init() {
 
   $("verifFltFundo")?.addEventListener("change", (e) => {
     state.fundo = e.target.value || "";
+    paintTable();
+  });
+  $("verifFltActividad")?.addEventListener("change", (e) => {
+    state.actividad = e.target.value || "";
     paintTable();
   });
   document.querySelectorAll(".verif-tab").forEach((btn) => {

@@ -10,7 +10,7 @@ import {
   formatMinutesClock,
   formatHoraTotal,
   HORA_TOTAL_BASE
-} from "./verificacion-parser.js?v=20261208cruce15";
+} from "./verificacion-parser.js?v=20261208cruce19";
 
 const TOL_MIN = 20;
 const AM_STARTS = new Set([6 * 60 + 30, 7 * 60 + 30]); // 06:30 · 07:30 (van juntos)
@@ -185,10 +185,10 @@ export function checkHorarioAgriMolinete(agriP, molP) {
 
   // Marcajes vacíos = observación (no marcó en molinete / falta reloj)
   if (mIni == null) {
-    avisos.push("Molinete sin H.ENTRADA (no marcó ingreso)");
+    avisos.push("CAS sin H.ENTRADA");
   }
   if (mFin == null) {
-    avisos.push("Molinete sin H.SALIDA (no marcó salida)");
+    avisos.push("CAS sin H.SALIDA");
   }
   if (aIni == null) {
     avisos.push("Agri sin hora de inicio");
@@ -201,11 +201,11 @@ export function checkHorarioAgriMolinete(agriP, molP) {
     const gap = aIni - mIni;
     if (gap < 0) {
       avisos.push(
-        `Entrada: Agri (${formatMinutesClock(aIni)}) es antes que Molinete (${formatMinutesClock(mIni)})`
+        `Entrada: Agri ${formatMinutesClock(aIni)} antes que CAS ${formatMinutesClock(mIni)}`
       );
     } else if (gap > TOL_MIN) {
       avisos.push(
-        `Entrada: Agri ${formatMinutesClock(aIni)} vs Molinete ${formatMinutesClock(mIni)} (>+${TOL_MIN} min)`
+        `Entrada: Agri ${formatMinutesClock(aIni)} vs CAS ${formatMinutesClock(mIni)} (>+${TOL_MIN} min)`
       );
     }
   }
@@ -214,11 +214,11 @@ export function checkHorarioAgriMolinete(agriP, molP) {
     const gap = mFin - aFin;
     if (gap < 0) {
       avisos.push(
-        `Salida: Molinete (${formatMinutesClock(mFin)}) es antes que fin Agri (${formatMinutesClock(aFin)})`
+        `Salida: CAS ${formatMinutesClock(mFin)} antes que Agri ${formatMinutesClock(aFin)}`
       );
     } else if (gap > TOL_MIN) {
       avisos.push(
-        `Salida: Molinete ${formatMinutesClock(mFin)} vs Agri ${formatMinutesClock(aFin)} (>+${TOL_MIN} min)`
+        `Salida: CAS ${formatMinutesClock(mFin)} vs Agri ${formatMinutesClock(aFin)} (>+${TOL_MIN} min)`
       );
     }
   }
@@ -289,11 +289,21 @@ export function runCruce(parsed, options = {}) {
       j?.trabajador ||
       fallback.trabajador ||
       "—";
+    const actividad =
+      (aHoy?.actividad && String(aHoy.actividad).trim()) ||
+      (aPrev?.actividad && String(aPrev.actividad).trim()) ||
+      (fallback.actividad && String(fallback.actividad).trim()) ||
+      "—";
     // Staff / empleados del listado: no van como obrero de campo
     if (isEmpleado(dni)) {
-      return { trabajador: nombre, supervisor: "EMPLEADO", fundo: "LICAPA" };
+      return {
+        trabajador: nombre,
+        supervisor: "EMPLEADO",
+        fundo: "LICAPA",
+        actividad
+      };
     }
-    // Supervisor / fundo: hoy → si falta, tareo de ayer (más preciso)
+    // Supervisor / fundo / actividad: hoy → si falta, tareo de ayer
     const supervisor =
       (validSupName(aHoy?.supervisor) ? aHoy.supervisor : null) ||
       (validSupName(aPrev?.supervisor) ? aPrev.supervisor : null) ||
@@ -304,7 +314,7 @@ export function runCruce(parsed, options = {}) {
       (aPrev?.fundo && String(aPrev.fundo).trim()) ||
       (fallback.fundo && String(fallback.fundo).trim()) ||
       "—";
-    return { trabajador: nombre, supervisor, fundo };
+    return { trabajador: nombre, supervisor, fundo, actividad };
   };
 
   const inconsistencias = [];
@@ -328,6 +338,7 @@ export function runCruce(parsed, options = {}) {
       trabajador: extra.trabajador,
       supervisor: extra.supervisor,
       fundo: extra.fundo,
+      actividad: extra.actividad,
       horaTotal: clocks.horaTotal || item.horaTotal || "—",
       ...clocks
     });
@@ -364,10 +375,10 @@ export function runCruce(parsed, options = {}) {
       dni: p.dni,
       trabajador: p.trabajador || "—",
       fecha: p.fecha || fechaCruce || "—",
-      base: "Molinete",
+      base: "CAS",
       detalle: inAgriAny
-        ? `Molinete con inicio ${molIni} y no coincide la fecha en Agri Tracer`
-        : `Molinete con inicio ${molIni} (salida ${molFin}) y NO tiene tareo en Agri Tracer`,
+        ? `CAS ini ${molIni} · fecha no coincide en Agri`
+        : `CAS ini ${molIni} · sin tareo Agri`,
       tipo: "molinete-sin-agri"
     });
   });
@@ -382,7 +393,7 @@ export function runCruce(parsed, options = {}) {
         fundo: p.fundo || "—",
         fecha: p.fecha || fechaCruce || "—",
         base: "Agri Tracer",
-        detalle: "Tiene tareo en Agri Tracer y no en Molinete",
+        detalle: "Agri sin CAS",
         tipo: "agri-sin-molinete"
       });
     }
@@ -468,11 +479,12 @@ export function runCruce(parsed, options = {}) {
       trabajador: extra.trabajador,
       supervisor: extra.supervisor,
       fundo: extra.fundo,
+      actividad: extra.actividad,
       fecha: p.fecha || fechaCruce || "—",
-      base: "Agri · Molinete",
+      base: "Agri · CAS",
       detalle: ok
-        ? "Conforme: Agri ↔ Molinete y horario OK"
-        : "Conforme en presencia; revisar observación de horario",
+        ? "Conforme Agri ↔ CAS"
+        : "Conforme; revisar horario",
       tipo: ok ? "ok" : "ok-obs",
       ...clocks
     });
@@ -483,9 +495,16 @@ export function runCruce(parsed, options = {}) {
     fundosSet.add("LICAPA");
   }
   const fundos = [...fundosSet].sort((a, b) => a.localeCompare(b, "es"));
+  const actividadesSet = new Set(
+    [...agriDay, ...agri.filter((p) => p.fecha === fechaAyer)]
+      .map((p) => p.actividad)
+      .filter(Boolean)
+  );
+  const actividades = [...actividadesSet].sort((a, b) => a.localeCompare(b, "es"));
 
   const byRow = (a, b) =>
     String(a.fundo || "").localeCompare(String(b.fundo || ""), "es") ||
+    String(a.actividad || "").localeCompare(String(b.actividad || ""), "es") ||
     String(a.supervisor || "").localeCompare(String(b.supervisor || ""), "es") ||
     String(a.trabajador || "").localeCompare(String(b.trabajador || ""), "es") ||
     String(a.dni || "").localeCompare(String(b.dni || ""));
@@ -505,6 +524,7 @@ export function runCruce(parsed, options = {}) {
     fechaCruce,
     fechaAyer,
     fundos,
+    actividades,
     counts: {
       agri: agriDay.filter((p) => p.dni).length || agriMap.size,
       molinete: molDay.filter((p) => p.dni).length || molMap.size,
