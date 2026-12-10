@@ -1278,6 +1278,12 @@
   padding: 1.25rem !important;
 }
 
+.verif-table__empty--ok {
+  color: #146c43;
+  font-weight: 700;
+  background: #eaf7f0;
+}
+
 .verif-result__kpis {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }

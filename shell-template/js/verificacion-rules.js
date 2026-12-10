@@ -12,14 +12,17 @@ import {
   formatHoraTotal,
   HORA_TOTAL_BASE,
   normalizeAreaGrupo,
-  AREAS_ASISTENCIA
-} from "./verificacion-parser.js?v=20261209miss1";
+  AREAS_ASISTENCIA,
+  recomputeAgriHours
+} from "./verificacion-parser.js?v=20261210jar2";
 
 const TOL_MIN = 20;
-const AM_STARTS = new Set([6 * 60 + 30, 7 * 60 + 30]); // 06:30 · 07:30 (van juntos)
+const AM_START_LIST = [6 * 60 + 30, 7 * 60 + 30]; // 06:30 · 07:30
 const AM_END = 12 * 60; // 12:00
 const PM_START = 13 * 60; // 13:00
 const PM_END = 18 * 60 + 6; // 18:06
+const nearMin = (a, b, tol = 5) => a != null && b != null && Math.abs(a - b) <= tol;
+const isAmStartMin = (m) => AM_START_LIST.some((s) => nearMin(m, s, 5));
 
 function personKey(p) {
   if (p?.dni && p?.fecha) return `${p.dni}|${p.fecha}`;
@@ -124,7 +127,20 @@ function clocksRow(agriP, molP) {
   };
 }
 
-/** Turnos Agri esperados: (06:30|07:30)→12:00 + 13:00→18:06 = 9.6 h */
+const HORAS_EXACTAS_OK = [HORA_TOTAL_BASE, 10.1, 10.6, 11.1, 11.6, 12];
+
+function isHoraExactaOk(total) {
+  return (
+    total != null &&
+    Number.isFinite(total) &&
+    HORAS_EXACTAS_OK.some((x) => Math.abs(total - x) <= 0.05)
+  );
+}
+
+/**
+ * Turnos esperados: (06:30|07:30)→12:00 + 13:00→18:06 = 9.6 h.
+ * Cortes: salida temprana / solo mañana / falta ~1 h u otras horas incompletas.
+ */
 function checkAgriTurnosDia(agriP) {
   const avisos = [];
   if (!agriP) return avisos;
@@ -133,36 +149,79 @@ function checkAgriTurnosDia(agriP) {
     .slice()
     .sort((a, b) => a.ini - b.ini);
 
-  const near = (a, b, tol = 5) => a != null && b != null && Math.abs(a - b) <= tol;
+  const morning = turns.filter((t) => t.ini < 12 * 60);
+  const afternoon = turns.filter((t) => t.ini >= 12 * 60);
 
-  const am = turns.find(
-    (t) => AM_STARTS.has(t.ini) && near(t.fin % 1440, AM_END, 8)
+  const am = morning.find(
+    (t) => isAmStartMin(t.ini) && t.fin != null && nearMin(t.fin % 1440, AM_END, 8)
   );
-  const pm = turns.find(
-    (t) => near(t.ini, PM_START, 8) && (t.fin % 1440) >= PM_END - 5
+  const pm = afternoon.find(
+    (t) => nearMin(t.ini, PM_START, 8) && t.fin != null && (t.fin % 1440) >= PM_END - 5
   );
 
   if (turns.length) {
     const first = turns[0];
-    if (first.ini != null && !AM_STARTS.has(first.ini) && first.ini < 12 * 60) {
+    if (first.ini != null && !isAmStartMin(first.ini) && first.ini < 12 * 60) {
       avisos.push(`Ini ${formatMinutesClock(first.ini)}`);
     }
-    if (!am && turns.some((t) => t.ini < 12 * 60)) {
+    if (morning.length && !am) {
       avisos.push("Mañana ≠ 06:30/07:30→12:00");
-    }
-    if (turns.some((t) => t.ini >= 12 * 60) && !pm) {
-      avisos.push("Tarde ≠ 13:00→18:06");
     }
   }
 
   const total = agriP.horaTotalNum;
-  if (total != null && Number.isFinite(total)) {
-    if (Math.abs(total - HORA_TOTAL_BASE) <= 0.05) {
-      agriP.horaTotal = "9.6";
-      agriP.horaTotalNum = HORA_TOTAL_BASE;
-    } else if (am && pm && Math.abs(total - HORA_TOTAL_BASE) > 0.15) {
-      avisos.push(`Total ${formatHoraTotal(total)} ≠ 9.6`);
+  const totalTxt = formatHoraTotal(total);
+
+  // Solo mañana (no regresó / corte al mediodía)
+  if (morning.length && !afternoon.length) {
+    avisos.push(total != null && total > 0 ? `Corte · solo mañana · ${totalTxt} h` : "Corte · solo mañana");
+  }
+
+  // Solo tarde
+  if (!morning.length && afternoon.length) {
+    avisos.push(total != null && total > 0 ? `Sin mañana · ${totalTxt} h` : "Sin mañana");
+  }
+
+  // Tarde con salida antes de 18:06 (ej. 1 h temprano → ~17:06)
+  if (afternoon.length) {
+    const lastPm = afternoon.reduce((a, b) => ((a.fin ?? -1) >= (b.fin ?? -1) ? a : b));
+    const fin = lastPm.fin != null ? lastPm.fin % 1440 : null;
+    if (fin != null && fin < PM_END - 5) {
+      const earlyMin = PM_END - fin;
+      if (earlyMin >= 50 && earlyMin <= 75) {
+        avisos.push(`Salida temprana ~1 h · ${formatMinutesClock(fin)}`);
+      } else {
+        avisos.push(`Salida temprana · ${formatMinutesClock(fin)}`);
+      }
+    } else if (afternoon.length && !pm && fin == null) {
+      avisos.push("Tarde sin hora fin");
     }
+  }
+
+  if (total != null && Number.isFinite(total)) {
+    if (isHoraExactaOk(total)) {
+      if (Math.abs(total - HORA_TOTAL_BASE) <= 0.05) {
+        agriP.horaTotal = "9.6";
+        agriP.horaTotalNum = HORA_TOTAL_BASE;
+      }
+    } else if (total > 0 && total < HORA_TOTAL_BASE - 0.05) {
+      const falta = Math.round((HORA_TOTAL_BASE - total) * 10) / 10;
+      if (!avisos.some((a) => /Corte|Salida temprana|Sin mañana/i.test(a))) {
+        avisos.push(
+          Math.abs(falta - 1) <= 0.2
+            ? `Corte · ${totalTxt} h (falta ~1 h)`
+            : `Corte · ${totalTxt} h (falta ${formatHoraTotal(falta)} h)`
+        );
+      } else if (!avisos.some((a) => /Corte ·/i.test(a)) && falta >= 0.4) {
+        avisos.push(`Horas incompletas · ${totalTxt} h`);
+      }
+    } else if (total > 12.05) {
+      avisos.push(`Total ${totalTxt} > 12`);
+    } else if (total > HORA_TOTAL_BASE + 0.15) {
+      avisos.push(`Total ${totalTxt} ≠ 9.6`);
+    }
+  } else if (turns.length) {
+    avisos.push("Sin horas / fin");
   }
 
   return avisos;
@@ -210,8 +269,78 @@ export function checkHorarioAgriMolinete(agriP, molP) {
 }
 
 /**
+ * Completa Asistencia con turnos/horas del Reporte de Horas (mismo DNI+fecha).
+ * No inventa tareo donde no hay: solo rellena tramos o fin faltantes.
+ */
+function completeAgriFromHoras(agriP, horasP) {
+  if (!agriP || !horasP) return false;
+  let changed = false;
+  const agriTurns = Array.isArray(agriP.turns) ? agriP.turns.slice() : [];
+  const horasTurns = (horasP.turns || []).filter((t) => t && t.ini != null);
+  const byIni = new Map(agriTurns.filter((t) => t.ini != null).map((t) => [String(t.ini), t]));
+
+  horasTurns.forEach((t) => {
+    const k = String(t.ini);
+    const existing = byIni.get(k);
+    if (existing) {
+      if (existing.fin == null && t.fin != null) {
+        existing.fin = t.fin;
+        existing.finTxt = t.finTxt || formatMinutesClock(t.fin);
+        if (t.horas != null) existing.horas = t.horas;
+        changed = true;
+      }
+      return;
+    }
+    agriTurns.push({
+      ini: t.ini,
+      fin: t.fin,
+      horas: t.horas,
+      iniTxt: t.iniTxt || formatMinutesClock(t.ini),
+      finTxt: t.finTxt || formatMinutesClock(t.fin),
+      actividad: t.actividad,
+      fromHoras: true
+    });
+    byIni.set(k, agriTurns[agriTurns.length - 1]);
+    changed = true;
+  });
+
+  if (
+    !changed &&
+    (agriP.horaFinMin == null || agriP.horaTotalNum == null || agriP.horaTotalNum <= 0) &&
+    (horasP.horaFinMin != null || (horasP.horaTotalNum != null && horasP.horaTotalNum > 0))
+  ) {
+    if (agriP.horaInicioMin == null && horasP.horaInicioMin != null) {
+      agriP.horaInicioMin = horasP.horaInicioMin;
+      agriP.horaInicioTexto = horasP.horaInicioTexto;
+      changed = true;
+    }
+    if (agriP.horaFinMin == null && horasP.horaFinMin != null) {
+      agriP.horaFinMin = horasP.horaFinMin;
+      agriP.horaFinTexto = horasP.horaFinTexto;
+      changed = true;
+    }
+    if ((agriP.horaTotalNum == null || agriP.horaTotalNum <= 0) && horasP.horaTotalNum > 0) {
+      agriP.totalHoras = horasP.totalHoras ?? horasP.horaTotalNum;
+      agriP.horaTotalNum = horasP.horaTotalNum;
+      agriP.horaTotal = horasP.horaTotal || formatHoraTotal(horasP.horaTotalNum);
+      agriP.completedFromHoras = true;
+      return true;
+    }
+  }
+
+  if (changed) {
+    agriP.turns = agriTurns;
+    recomputeAgriHours(agriP);
+    agriP.completedFromHoras = true;
+  }
+  return changed;
+}
+
+/**
  * @param {{ agri, molinete, almuerzo?, jarras?, horas? }} parsed
- *        horas = Reporte de Horas (ayer+hoy) solo para ubicar supervisor/fundo/actividad
+ *        horas = Reporte de Horas (ayer+hoy):
+ *        1) ubica supervisor · fundo · actividad (CAS SIN TAREO / huecos)
+ *        2) completa turnos/horas faltantes en Asistencia (mismo DNI+fecha)
  * @param {{ empleadosDnis?: Set<string>|string[], empleadosByDni?: Map<string, {nombre?: string, cargo?: string, area?: string}> }} [options]
  *        Empleados (staff): Supervisor = EMPLEADO · Fundo = LICAPA
  */
@@ -244,6 +373,11 @@ export function runCruce(parsed, options = {}) {
 
   const fechaCruce = pickFechaCruce(parsed);
   const fechaAyer = fechaCruce ? prevFecha(fechaCruce) : null;
+  // Jarras: DNI col H; si no trae fecha, asignar día de cruce para el cruce
+  jar.forEach((p) => {
+    if (!p) return;
+    if (!p.fecha || p.fecha === "?" || p.fecha === "—") p.fecha = fechaCruce || p.fecha;
+  });
   const agriAll = indexByKey(agri);
   const horasAll = indexByKey(horas);
   const agriByDni = indexByDni(agri, fechaCruce);
@@ -264,6 +398,13 @@ export function runCruce(parsed, options = {}) {
   const molMap = indexByKey(molDay);
   const almMap = indexByKey(almDay);
   const jarMap = indexByKey(jarDay);
+
+  // Reporte de Horas: completar turnos / HORA TOTAL faltantes en Asistencia (mismo día)
+  let completedFromHoras = 0;
+  agriMap.forEach((p, key) => {
+    const h = horasAll.get(key);
+    if (h && completeAgriFromHoras(p, h)) completedFromHoras += 1;
+  });
 
   const isEmpleado = (dni) => dni && empleadosDnis.has(String(dni));
 
@@ -306,9 +447,11 @@ export function runCruce(parsed, options = {}) {
     const areaRaw =
       normalizeAreaGrupo(aHoy?.grupo || aHoy?.area || "") ||
       normalizeAreaGrupo(aPrev?.grupo || aPrev?.area || "") ||
-      normalizeAreaGrupo(hHoy?.grupo || hHoy?.area || "") ||
-      normalizeAreaGrupo(hPrev?.grupo || hPrev?.area || "") ||
-      normalizeAreaGrupo(fallback.grupo || fallback.area || "") ||
+      normalizeAreaGrupo(hHoy?.grupo || hHoy?.area || hHoy?.ceco || "") ||
+      normalizeAreaGrupo(hPrev?.grupo || hPrev?.area || hPrev?.ceco || "") ||
+      normalizeAreaGrupo(fallback.grupo || fallback.area || fallback.ceco || "") ||
+      (hHoy?.area && String(hHoy.area).trim()) ||
+      (hPrev?.area && String(hPrev.area).trim()) ||
       catArea(dni);
     const area = areaRaw || "—";
     // Staff / empleados del listado: no van como obrero de campo
@@ -417,22 +560,46 @@ export function runCruce(parsed, options = {}) {
     });
   });
 
-  // Tareo sin CAS (obreros; empleados van a su pestaña)
+  /**
+   * TAREO SIN CAS (obreros):
+   * - sin registro CAS
+   * - CAS solo entrada (sin salida)
+   * - CAS solo salida (sin entrada)
+   * - CAS sin entrada ni salida
+   * Ej. 70839380 marcó entrada y no salida → entra aquí.
+   */
   agriMap.forEach((p, key) => {
     if (!p.dni) return;
     if (isEmpleado(p.dni)) return;
-    if (!molMap.has(key)) {
-      push(inconsistencias, {
-        dni: p.dni,
-        trabajador: p.trabajador || "—",
-        supervisor: p.supervisor || "—",
-        fundo: p.fundo || "—",
-        fecha: p.fecha || fechaCruce || "—",
-        base: "Tareo",
-        detalle: "Tareo sin CAS",
-        tipo: "agri-sin-molinete"
-      });
+    const molP = molMap.get(key);
+    let casIssue = null;
+    if (!molP) {
+      casIssue = "Tareo sin CAS";
+    } else {
+      const hasEnt = molP.horaEntradaMin != null;
+      const hasSal = molP.horaSalidaMin != null;
+      if (!hasEnt && !hasSal) casIssue = "Tareo · CAS sin entrada ni salida";
+      else if (!hasEnt) casIssue = "Tareo · CAS solo salida · sin entrada";
+      else if (!hasSal) casIssue = "Tareo · CAS solo entrada · sin salida";
     }
+    if (!casIssue) return;
+
+    const cortes = checkAgriTurnosDia(p).filter((a) =>
+      /Corte|Salida temprana|Sin mañana|Horas incompletas|Sin horas/i.test(a)
+    );
+    const detalle = cortes.length
+      ? `${casIssue} · ${cortes.slice(0, 2).join(" · ")}`
+      : casIssue;
+    push(inconsistencias, {
+      dni: p.dni,
+      trabajador: p.trabajador || "—",
+      supervisor: p.supervisor || "—",
+      fundo: p.fundo || "—",
+      fecha: p.fecha || fechaCruce || "—",
+      base: "Tareo",
+      detalle,
+      tipo: "agri-sin-molinete"
+    });
   });
 
   // Empleados (35): arriba los que marcaron CAS · abajo los que NO marcaron CAS
@@ -477,63 +644,91 @@ export function runCruce(parsed, options = {}) {
     });
   });
 
-  // Jarras: cruce vs Asistencia (día)
-  jarMap.forEach((p, key) => {
+  // Jarras (DNI col H) vs AgriTracer/Asistencia (+ CAS). Almuerzo opcional.
+  let jarrasTotal = 0;
+  let jarrasOk = 0;
+  jarMap.forEach((p) => {
     if (!p.dni) return;
-    const inAsist =
-      agriMap.has(key) ||
-      agriAll.has(key) ||
-      [...agriMap.keys()].some((k) => k.startsWith(`${p.dni}|`));
-    if (!inAsist) {
-      push(inconsistencias, {
-        dni: p.dni,
-        trabajador: p.trabajador || "—",
-        fecha: p.fecha || fechaCruce || "—",
-        base: "Jarras",
-        detalle: "Jarras sin tareo / Asistencia",
-        tipo: "jarras"
-      });
+    jarrasTotal += 1;
+    const day = p.fecha && p.fecha !== "?" ? p.fecha : fechaCruce;
+    const dayKey = day ? `${p.dni}|${day}` : null;
+    const inTareo =
+      (dayKey && (agriMap.has(dayKey) || agriAll.has(dayKey))) ||
+      [...agriAll.keys()].some((k) => k.startsWith(`${p.dni}|`)) ||
+      agriByDni.has(p.dni);
+    const inCas =
+      (dayKey && molMap.has(dayKey)) ||
+      [...molMap.keys()].some((k) => k.startsWith(`${p.dni}|`)) ||
+      molByDni.has(p.dni);
+    if (inTareo) {
+      jarrasOk += 1;
+      return;
     }
+    push(inconsistencias, {
+      dni: p.dni,
+      trabajador: p.trabajador || "—",
+      fecha: day || fechaCruce || "—",
+      base: "Jarras",
+      detalle: inCas
+        ? "Jarras sin tareo (AgriTracer) · sí CAS"
+        : "Jarras sin tareo ni CAS",
+      tipo: "jarras"
+    });
   });
 
-  // Almuerzo: cruce vs Asistencia
+  // Almuerzo (opcional): cruce vs AgriTracer/Asistencia si se cargó
+  let almuerzoTotal = 0;
+  let almuerzoOk = 0;
   almMap.forEach((p) => {
     if (!p.dni) return;
-    const agriKey = `${p.dni}|${p.fecha || fechaCruce || ""}`;
+    almuerzoTotal += 1;
+    const day = p.fecha || fechaCruce || "";
+    const agriKey = `${p.dni}|${day}`;
     const ok =
       agriMap.has(agriKey) ||
       agriAll.has(agriKey) ||
-      [...agriMap.keys()].some((k) => k.startsWith(`${p.dni}|`));
-    if (!ok) {
-      push(inconsistencias, {
-        dni: p.dni,
-        trabajador: p.trabajador || "—",
-        fecha: p.fecha || fechaCruce || "—",
-        base: "Almuerzo",
-        detalle: "Almuerzo sin tareo / Asistencia",
-        tipo: "almuerzo"
-      });
+      [...agriMap.keys()].some((k) => k.startsWith(`${p.dni}|`)) ||
+      agriByDni.has(p.dni);
+    if (ok) {
+      almuerzoOk += 1;
+      return;
     }
+    push(inconsistencias, {
+      dni: p.dni,
+      trabajador: p.trabajador || "—",
+      fecha: day || fechaCruce || "—",
+      base: "Almuerzo",
+      detalle: "Almuerzo sin tareo / AgriTracer",
+      tipo: "almuerzo"
+    });
   });
 
-  // Observaciones App ↔ CAS (±20 min)
+  // Observaciones: CAS ±20 min + cortes (CAS incompleto ya va a TAREO SIN CAS)
   agriMap.forEach((p, key) => {
     if (!p.dni) return;
+    if (isEmpleado(p.dni)) return;
     const molP = molMap.get(key);
-    if (!molP) return;
-    const { avisos: avisosMol } = checkHorarioAgriMolinete(p, molP);
+    const casIncompleto =
+      molP && (molP.horaEntradaMin == null || molP.horaSalidaMin == null);
+    const avisosMolRaw = molP ? checkHorarioAgriMolinete(p, molP).avisos : [];
+    const avisosMol = casIncompleto
+      ? avisosMolRaw.filter((a) => !/CAS sin (entrada|salida)/i.test(a))
+      : avisosMolRaw;
     const avisosAgri = checkAgriTurnosDia(p);
-    const avisos = [...avisosMol, ...avisosAgri].slice(0, 2);
+    const avisos = [...avisosMol, ...avisosAgri].slice(0, 3);
     if (!avisos.length) return;
+    const esCorte = avisosAgri.some((a) =>
+      /Corte|Salida temprana|Sin mañana|Horas incompletas|Sin horas/i.test(a)
+    );
     push(observaciones, {
       dni: p.dni,
       trabajador: p.trabajador || "—",
       supervisor: p.supervisor || "—",
       fundo: p.fundo || "—",
       fecha: p.fecha || fechaCruce || "—",
-      base: "Horario",
+      base: esCorte && !molP ? "Corte" : "Horario",
       detalle: avisos.join(" · "),
-      tipo: "horario",
+      tipo: esCorte ? "corte" : "horario",
       horaTotal: p.horaTotal || formatHoraTotal(p.horaTotalNum)
     });
   });
@@ -594,13 +789,21 @@ export function runCruce(parsed, options = {}) {
       .filter((a) => a && String(a).trim() && String(a).trim() !== "—")
   );
   const actividades = [...actividadesSet].sort((a, b) => a.localeCompare(b, "es"));
-  // Área: Asistencia GRUPO + Reporte de Horas (Código Grupo), solo cortas
+  // Área: Asistencia GRUPO + Reporte de Horas (Código Grupo / Ceco)
   const areasSet = new Set();
   [...agri, ...horas].forEach((p) => {
-    const a = normalizeAreaGrupo(p.grupo || p.area || "");
-    if (a && AREAS_ASISTENCIA.includes(a)) areasSet.add(a);
+    const a =
+      normalizeAreaGrupo(p.grupo || p.area || "") ||
+      normalizeAreaGrupo(p.ceco || "") ||
+      (p.area && AREAS_ASISTENCIA.includes(String(p.area).trim())
+        ? String(p.area).trim()
+        : "");
+    if (a) areasSet.add(a);
   });
-  const areas = AREAS_ASISTENCIA.filter((a) => areasSet.has(a));
+  const areas = [
+    ...AREAS_ASISTENCIA.filter((a) => areasSet.has(a)),
+    ...[...areasSet].filter((a) => !AREAS_ASISTENCIA.includes(a)).sort((a, b) => a.localeCompare(b, "es"))
+  ];
   // Supervisor filtro: solo los que aparecen en errores / observaciones (no todos)
   const supervisoresSet = new Set();
   [...inconsistencias, ...observaciones].forEach((p) => {
@@ -683,6 +886,17 @@ export function runCruce(parsed, options = {}) {
     totalObservaciones: observaciones.length,
     totalMolineteSinAgri: molSinAgri.length,
     totalEmpleadosSinCas: empleadosSinCas.length,
-    totalVerificacionExtra: verificacionExtra.length
+    totalVerificacionExtra: verificacionExtra.length,
+    horasLoaded: horas.length > 0,
+    completedFromHoras,
+    jarrasTotal,
+    jarrasOk,
+    jarrasSinTareo: Math.max(0, jarrasTotal - jarrasOk),
+    almuerzoTotal,
+    almuerzoOk,
+    almuerzoSinTareo: Math.max(0, almuerzoTotal - almuerzoOk),
+    verificacionOk:
+      (jarrasTotal === 0 || jarrasOk === jarrasTotal) &&
+      (almuerzoTotal === 0 || almuerzoOk === almuerzoTotal)
   };
 }

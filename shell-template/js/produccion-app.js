@@ -504,7 +504,7 @@ function bindFilters() {
       state.table = buildAreaTable(filtered);
       renderKpis(state.table);
       renderTable(state.table);
-      const parts = [];
+    const parts = [];
       if (state.filters.fundo) parts.push(`Fundo: ${state.filters.fundo}`);
       if (state.filters.supervisor) parts.push(`Supervisor: ${state.filters.supervisor}`);
       if (state.filters.actividad) parts.push(`Actividad: ${state.filters.actividad}`);

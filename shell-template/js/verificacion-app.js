@@ -7,8 +7,8 @@ import {
   parseMolineteFile,
   parseAlmuerzoFile,
   parseJarrasFiles
-} from "./verificacion-parser.js?v=20261209miss1";
-import { runCruce } from "./verificacion-rules.js?v=20261209miss1";
+} from "./verificacion-parser.js?v=20261210jar2";
+import { runCruce } from "./verificacion-rules.js?v=20261210jar2";
 
 const MAX_JARRAS = 3;
 const SLOTS = ["agri", "molinete", "almuerzo", "jarras"];
@@ -276,10 +276,22 @@ async function refreshSlotFecha(slot) {
     if (slot === "jarras" && state.jarras.length) {
       if (el) {
         el.hidden = false;
-        el.textContent = "Leyendo fechas…";
+        el.textContent = "Leyendo Jarras…";
       }
       const parsed = await parseJarrasFiles(state.jarras);
+      const nFiles = parsed.files || state.jarras.length;
+      const nPeople = parsed.count || parsed.people?.length || 0;
       paintSlotFecha("jarras", parsed.fechas || []);
+      if (el && !el.hidden) {
+        const base = el.textContent;
+        el.textContent = `${base} · ${nFiles} archivo(s) · ${nPeople} DNI`;
+      }
+      setStatus(
+        nPeople > 0
+          ? `Jarras OK: ${nFiles} archivo(s) · ${nPeople} personas (DNI col. H). Pulsa Verificar.`
+          : `Jarras: ${nFiles} archivo(s) pero 0 DNI en col. H/CI. Revisa el Excel Produccion_Licapa.`,
+        nPeople > 0 ? "ok" : "error"
+      );
       return;
     }
     paintSlotFecha(slot, []);
@@ -343,15 +355,15 @@ function renderFiles(slot, files) {
   clearBtn?.classList.remove("is-hidden");
 }
 
-/** Al pulsar FILTRADOS → Verificación: rojo si falta Almuerzo / Jarras. */
+/**
+ * Almuerzo nunca es obligatorio: se puede omitir y Verificar igual
+ * (Asistencia + CAS + Jarras). Solo Jarras avisa en rojo en pestaña Verificación.
+ */
 function syncOptionalSlotWarnings() {
   const show = state.tab === "verificacion" || state.tab === "jarras" || state.tab === "almuerzo";
   const almuerzo = document.querySelector('.verif-slot[data-slot="almuerzo"]');
   const jarras = document.querySelector('.verif-slot[data-slot="jarras"]');
-  if (almuerzo) {
-    almuerzo.classList.toggle("is-missing", show && !state.almuerzo);
-    if (state.almuerzo) almuerzo.classList.remove("is-missing");
-  }
+  if (almuerzo) almuerzo.classList.remove("is-missing");
   if (jarras) {
     jarras.classList.toggle("is-missing", show && state.jarras.length === 0);
     if (state.jarras.length) jarras.classList.remove("is-missing");
@@ -364,9 +376,17 @@ function syncUi() {
   renderFiles("almuerzo", state.almuerzo);
   renderFiles("jarras", state.jarras);
 
+  // Verificar con Asistencia + CAS (+ Jarras opcional). Almuerzo nunca bloquea.
   const ready = Boolean(state.agri && state.molinete);
   const btn = $("btnVerifCorrer");
-  if (btn) btn.disabled = !ready;
+  if (btn) {
+    btn.disabled = !ready;
+    btn.title = ready
+      ? "Cruza Asistencia + CAS" +
+        (state.jarras.length ? " + Jarras" : "") +
+        (state.almuerzo ? " + Almuerzo" : " (Almuerzo omitido OK)")
+      : "Sube Asistencia y CAS para verificar";
+  }
   syncOptionalSlotWarnings();
 }
 
@@ -737,7 +757,11 @@ function syncCaptureMeta() {
     `<span>CAS SIN TAREO: <strong>${result.totalMolineteSinAgri || 0}</strong></span>`,
     `<span>TAREO SIN CAS: <strong>${result.totalOtrosErrores || 0}</strong></span>`,
     `<span>Empleados: <strong>${result.totalEmpleadosSinCas || 0}</strong></span>`,
-    `<span>Verificación (Jarras+Almuerzo): <strong>${result.totalVerificacionExtra || 0}</strong></span>`,
+    result.jarrasTotal > 0
+      ? `<span>Jarras vs AgriTracer: <strong>${result.jarrasOk || 0}/${result.jarrasTotal}${
+          result.jarrasSinTareo ? ` · ${result.jarrasSinTareo} sin tareo` : " · OK"
+        }</strong></span>`
+      : `<span>Verificación (Jarras+Almuerzo): <strong>${result.totalVerificacionExtra || 0}</strong></span>`,
     `<span>Observaciones: <strong>${result.totalObservaciones || 0}</strong></span>`,
     state.horas
       ? `<span>Reporte Horas: <strong>${escapeHtml(state.horas.name)}</strong></span>`
@@ -793,7 +817,37 @@ function paintTable() {
   syncCaptureMeta();
 
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="${empMode ? 10 : 13}" class="verif-table__empty">Sin registros en esta vista.</td></tr>`;
+    const cols = empMode ? 10 : 13;
+    let emptyMsg = "Sin registros en esta vista.";
+    if (state.tab === "verificacion" || state.tab === "jarras" || state.tab === "almuerzo") {
+      const jt = result.jarrasTotal || 0;
+      const jo = result.jarrasOk || 0;
+      const at = result.almuerzoTotal || 0;
+      const ao = result.almuerzoOk || 0;
+      if (jt === 0 && at === 0) {
+        emptyMsg = state.jarras.length
+          ? `Se subieron ${state.jarras.length} archivo(s) Jarras pero no se leyeron DNIs (col. H = CI). Revisa Produccion_Licapa y vuelve a Verificar.`
+          : "Sin Excel de Jarras (ni Almuerzo). Sube Jarras (DNI col. H) para cruzar vs AgriTracer.";
+      } else if (result.verificacionOk) {
+        const parts = [];
+        if (jt > 0) {
+          parts.push(
+            `Jarras: Todo correcto · ${jo}/${jt} personal con AgriTracer / Asistencia`
+          );
+        }
+        if (at > 0) {
+          parts.push(`Almuerzo: Todo correcto · ${ao}/${at}`);
+        }
+        emptyMsg = parts.join(" · ") || "Todo correcto.";
+      }
+    }
+    const okCls =
+      (state.tab === "verificacion" || state.tab === "jarras" || state.tab === "almuerzo") &&
+      result.verificacionOk &&
+      ((result.jarrasTotal || 0) > 0 || (result.almuerzoTotal || 0) > 0)
+        ? " verif-table__empty--ok"
+        : "";
+    body.innerHTML = `<tr><td colspan="${cols}" class="verif-table__empty${okCls}">${escapeHtml(emptyMsg)}</td></tr>`;
     return;
   }
 
@@ -1039,7 +1093,16 @@ async function onVerificar() {
     btn.disabled = true;
     btn.textContent = "Cruzando…";
   }
-  setStatus("Uniendo Asistencia + CAS (+ Almuerzo · Jarras) por DNI + Fecha…", "");
+  const extras = [
+    state.jarras.length ? "Jarras" : null,
+    state.almuerzo ? "Almuerzo" : null
+  ].filter(Boolean);
+  setStatus(
+    extras.length
+      ? `Uniendo Asistencia + CAS + ${extras.join(" + ")} por DNI + Fecha…`
+      : "Uniendo Asistencia + CAS por DNI + Fecha (Almuerzo omitido)…",
+    ""
+  );
 
   try {
     await ensureEmpleadosCatalog();
@@ -1050,6 +1113,7 @@ async function onVerificar() {
       jarras: null,
       horas: null
     };
+    // Almuerzo opcional: sin archivo se valida igual Asistencia + CAS (+ Jarras si hay).
     if (state.almuerzo) parsed.almuerzo = await parseAlmuerzoFile(state.almuerzo);
     if (state.jarras.length) parsed.jarras = await parseJarrasFiles(state.jarras);
     if (state.horas) parsed.horas = await parseAgriFile(state.horas);
@@ -1117,9 +1181,11 @@ async function onImportHoras(file) {
       empleadosByDni: state.empleadosByDni
     });
     renderCruceResult(result);
+    const nFill = result.completedFromHoras || 0;
     setStatus(
       `Horas unidas (${horasParsed.count || horasParsed.people?.length || 0}) · ` +
         `Cruce ${result.fechaCruce || "—"} · ` +
+        (nFill ? `${nFill} Asistencia completada(s) · ` : "") +
         `${result.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
         `${result.totalOtrosErrores || 0} TAREO SIN CAS`,
       result.totalInconsistencias ? "" : "ok"

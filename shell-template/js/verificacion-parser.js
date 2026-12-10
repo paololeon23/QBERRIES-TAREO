@@ -16,13 +16,43 @@ export function readFileBuffer(file) {
   });
 }
 
-function sheetToMatrix(buffer) {
+function sheetToMatrix(buffer, { raw = false } = {}) {
   const XLSX = xlsx();
   const wb = XLSX.read(buffer, { type: "array", cellDates: true });
   const name = wb.SheetNames[0];
   const sheet = wb.Sheets[name];
-  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw });
   return { sheetName: name, rows, workbook: wb };
+}
+
+/** Jarras Produccion_Licapa: busca hoja con CI/Fecha; raw:true para Date y CI numérico. */
+function sheetToMatrixJarras(buffer) {
+  const XLSX = xlsx();
+  const wb = XLSX.read(buffer, { type: "array", cellDates: true });
+  let sheetName = wb.SheetNames[0];
+  let bestRows = null;
+  for (const n of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], {
+      header: 1,
+      defval: "",
+      raw: true
+    });
+    const h =
+      findHeaderRow(rows, ["ci", "fecha"]) >= 0 ||
+      findHeaderRow(rows, ["ci"]) >= 0 ||
+      findHeaderRow(rows, ["dni", "fecha"]) >= 0;
+    if (h) {
+      sheetName = n;
+      bestRows = rows;
+      break;
+    }
+    if (!bestRows) bestRows = rows;
+  }
+  return {
+    sheetName,
+    rows: bestRows || [],
+    workbook: wb
+  };
 }
 
 /** DNI a 8 dígitos (o null si inválido). */
@@ -174,15 +204,31 @@ function colIndex(headerRow, ...aliases) {
   return -1;
 }
 
-/** "07/12/2026 07:30" | "18:38" | Date → minutos desde 00:00 (permite >1440 si cruza día). */
+/** "07/12/2026 07:30" | "18:38" | "7:30:00 a. m." | Date → minutos desde 00:00. */
 export function parseClockToMinutes(value, { allowNextDay = false } = {}) {
   if (value == null || value === "") return null;
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.getHours() * 60 + value.getMinutes();
   }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    // Serial Excel fracción de día (0–1) o minutos raros
+    if (value >= 0 && value < 1.5) {
+      return Math.round(value * 1440) % 1440;
+    }
+    if (value >= 0 && value < 1440) return Math.round(value);
+  }
   const s = String(value).trim();
+  const ampm = s.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm)\b/i);
+  if (ampm) {
+    let h = Number(ampm[1]);
+    const mins = Number(ampm[2]);
+    const isPm = /^p/i.test(ampm[3]);
+    if (isPm && h < 12) h += 12;
+    if (!isPm && h === 12) h = 0;
+    return h * 60 + mins;
+  }
   let m = s.match(/(?:^|\s)(\d{1,2}):(\d{2})(?::\d{2})?\s*$/);
-  if (!m) m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!m) m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?/);
   if (!m) return null;
   let min = Number(m[1]) * 60 + Number(m[2]);
   if (!Number.isFinite(min)) return null;
@@ -225,20 +271,29 @@ function cell(row, idx) {
   return row?.[idx] ?? "";
 }
 
-/** Áreas cortas válidas desde GRUPO de Asistencia. */
-export const AREAS_ASISTENCIA = ["COSECHA", "PRODUCCION", "RIEGO", "SANIDAD"];
+/** Áreas cortas: Asistencia GRUPO + Código Grupo / Ceco (Reporte de Horas). */
+export const AREAS_ASISTENCIA = [
+  "COSECHA",
+  "PRODUCCION",
+  "RIEGO",
+  "SANIDAD",
+  "CALIDAD",
+  "MANTENIMIENTO",
+  "PACKING",
+  "MECANICO"
+];
 
 /**
- * GRUPO (Asistencia) → Área corta para filtro:
- * COSECHA 02 / COSECHA 101 II / COSEHA II 31 / COSECHA3 → COSECHA
- * PRODUCCIÓN ETAPA I / PRODUCCION - ETAPA 2 → PRODUCCION
- * RIEGO / RIEGO 2 → RIEGO · SANIDAD II → SANIDAD
+ * GRUPO / Código Grupo / Ceco → Área corta:
+ * COSECHA 02 / COSEHA → COSECHA · PRODUCCION QBERRIES I → PRODUCCION
+ * ASEG. CALIDAD → CALIDAD · MNTO- AGRICOLA → MANTENIMIENTO
  */
 export function normalizeAreaGrupo(raw) {
   const s = String(raw || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
+    .replace(/[_./-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (!s) return "";
@@ -249,57 +304,117 @@ export function normalizeAreaGrupo(raw) {
   if (s.includes("PRODUCCION")) return "PRODUCCION";
   if (/(^|\s)RIEGO\b/.test(s) || s.startsWith("RIEGO")) return "RIEGO";
   if (/(^|\s)SANIDAD\b/.test(s) || s.startsWith("SANIDAD")) return "SANIDAD";
-  // No devolver GRUPO crudo en Área (precisión filtro Asistencia)
+  // Código Grupo (Reporte de Horas): ASEG. CALIDAD · MNTO- AGRICOLA · …
+  if (/\bASEG\b/.test(s) || s.includes("CALIDAD")) return "CALIDAD";
+  if (/\bMNTO\b/.test(s) || s.includes("MANTEN")) return "MANTENIMIENTO";
+  if (s.includes("PACKING") || s.includes("ACOPIO") || s.includes("PACK")) return "PACKING";
+  if (s.includes("MECANIC")) return "MECANICO";
   return "";
 }
 
+function turnHoursFromClocks(t) {
+  if (t == null || t.ini == null || t.fin == null) return null;
+  let fin = t.fin;
+  if (fin < t.ini) fin += 1440;
+  const h = Math.round(((fin - t.ini) / 60) * 1000) / 1000;
+  return h > 0 ? h : null;
+}
+
+/**
+ * Horas del día = suma de turnos (ej. 07:30→12:00 = 4.5 + 13:00→18:06 = 5.1 → 9.6).
+ * Si el Excel repite el total del día en cada fila, no duplicar.
+ */
 function finalizeAgriPeople(people) {
-  const AM_STARTS = new Set([6 * 60 + 30, 7 * 60 + 30]);
+  const AM_STARTS = [6 * 60 + 30, 7 * 60 + 30];
   const AM_END = 12 * 60;
   const PM_START = 13 * 60;
   const PM_END = 18 * 60 + 6;
+  const DAY_STEPS = [HORA_TOTAL_BASE, 10.1, 10.6, 11.1, 11.6, 12];
   const near = (a, b, tol = 8) => a != null && b != null && Math.abs(a - b) <= tol;
+  const isAmStart = (m) => AM_STARTS.some((s) => near(m, s, 5));
 
   people.forEach((p) => {
     p.turns = (p.turns || [])
       .slice()
       .sort((a, b) => (a.ini ?? 9999) - (b.ini ?? 9999));
 
+    p.turns.forEach((t) => {
+      const fromClock = turnHoursFromClocks(t);
+      if (fromClock != null && (t.horas == null || t.horas <= 0)) {
+        t.horas = fromClock;
+      }
+      // Si TOTAL del Excel ≈ duración del tramo, OK; si TOTAL parece día completo
+      // en un solo tramo corto, preferir reloj del tramo.
+      if (
+        fromClock != null &&
+        t.horas != null &&
+        t.horas > fromClock + 0.4 &&
+        DAY_STEPS.some((x) => Math.abs(t.horas - x) <= 0.05)
+      ) {
+        t.horas = fromClock;
+      }
+    });
+
     const vals = p.turns.map((t) => t.horas).filter((n) => n != null && n > 0);
+
     if (
       vals.length >= 2 &&
       vals.every((h) => Math.abs(h - vals[0]) <= 0.02) &&
-      Math.abs(vals[0] - HORA_TOTAL_BASE) <= 0.05
+      DAY_STEPS.some((x) => Math.abs(vals[0] - x) <= 0.05)
     ) {
-      p.totalHoras = HORA_TOTAL_BASE;
+      // Mismo total de día repetido en cada turno → una sola vez
+      p.totalHoras = vals[0];
+    } else if (vals.length) {
+      // Completo: sumar mañana + tarde (4.5 + 5.1 = 9.6)
+      p.totalHoras = Math.round(vals.reduce((s, n) => s + n, 0) * 1000) / 1000;
+    } else {
+      p.totalHoras = 0;
     }
 
     const am = p.turns.find(
-      (t) => AM_STARTS.has(t.ini) && near(t.fin % 1440, AM_END)
+      (t) => isAmStart(t.ini) && t.fin != null && near(t.fin % 1440, AM_END)
     );
     const pm = p.turns.find(
-      (t) => near(t.ini, PM_START) && (t.fin % 1440) >= PM_END - 5
+      (t) =>
+        near(t.ini, PM_START) &&
+        t.fin != null &&
+        (t.fin % 1440) >= PM_END - 5
     );
-    if (am && pm && am.ini === 7 * 60 + 30) {
-      p.totalHoras = HORA_TOTAL_BASE;
-    } else if (am && pm) {
-      const amH = (AM_END - am.ini) / 60;
-      const pmH = (PM_END - PM_START) / 60;
+    if (am && pm) {
+      const amH = am.horas > 0 ? am.horas : (AM_END - am.ini) / 60;
+      const pmH = pm.horas > 0 ? pm.horas : (PM_END - PM_START) / 60;
       p.totalHoras = Math.round((amH + pmH) * 1000) / 1000;
-      if (Math.abs(p.totalHoras - HORA_TOTAL_BASE) <= 0.05) {
-        p.totalHoras = HORA_TOTAL_BASE;
-      }
-    } else if (!p.totalHoras && vals.length) {
-      p.totalHoras = Math.round(vals.reduce((s, n) => s + n, 0) * 1000) / 1000;
     }
 
     if (Math.abs((p.totalHoras || 0) - HORA_TOTAL_BASE) <= 0.05) {
       p.totalHoras = HORA_TOTAL_BASE;
     }
+
+    // Relojes del día: primer inicio · última salida (aunque haya 2 turnos)
+    const withIni = p.turns.filter((t) => t.ini != null);
+    const withFin = p.turns.filter((t) => t.fin != null);
+    if (withIni.length) {
+      const first = withIni.reduce((a, b) => (a.ini <= b.ini ? a : b));
+      p.horaInicioMin = first.ini;
+      p.horaInicioTexto = first.iniTxt || formatMinutesClock(first.ini);
+    }
+    if (withFin.length) {
+      const last = withFin.reduce((a, b) => (a.fin >= b.fin ? a : b));
+      p.horaFinMin = last.fin;
+      p.horaFinTexto = last.finTxt || formatMinutesClock(last.fin);
+    }
+
     p.horaTotal = formatHoraTotal(p.totalHoras);
     p.horaTotalNum = p.totalHoras;
     delete p.seenIni;
   });
+}
+
+/** Recalcula turnos / HORA TOTAL de una persona (tras completar con Reporte de Horas). */
+export function recomputeAgriHours(person) {
+  if (!person) return person;
+  finalizeAgriPeople([person]);
+  return person;
 }
 
 /**
@@ -516,6 +631,7 @@ export async function parseAgriFile(file) {
   const iFundo = colIndex(header, "fundo");
   const iActividad = colIndex(header, "actividad");
   const iGrupo = colIndex(header, "código grupo", "codigo grupo", "grupo");
+  const iCeco = colIndex(header, "ceco");
   const iFecha = colIndex(header, "fecha");
   const iHorasPago = colIndex(header, "horas pago");
   // Preferir "Hora Inicio" / "Hora Fin" (no Real)
@@ -549,7 +665,9 @@ export async function parseAgriFile(file) {
     const fundo = String(cell(row, iFundo) || "").trim();
     const actividad = String(cell(row, iActividad) || "").trim();
     const grupoRaw = String(cell(row, iGrupo) || "").trim();
-    const area = normalizeAreaGrupo(grupoRaw);
+    const cecoRaw = String(cell(row, iCeco) || "").trim();
+    // Código Grupo (ASEG. CALIDAD / MNTO- AGRICOLA) o Ceco (PRODUCCION …)
+    const area = normalizeAreaGrupo(grupoRaw) || normalizeAreaGrupo(cecoRaw);
     const horaInicioTexto = String(cell(row, iHoraInicio) || "").trim();
     const horaFinTexto = String(cell(row, iHoraFin) || "").trim();
     let horaInicioMin = parseClockToMinutes(cell(row, iHoraInicio));
@@ -580,6 +698,7 @@ export async function parseAgriFile(file) {
         fundo,
         actividad,
         grupo: grupoRaw,
+        ceco: cecoRaw,
         fecha,
         horaInicioTexto,
         horaFinTexto,
@@ -599,6 +718,7 @@ export async function parseAgriFile(file) {
     if (fundo && !prev.fundo) prev.fundo = fundo;
     if (actividad && !prev.actividad) prev.actividad = actividad;
     if (grupoRaw && !prev.grupo) prev.grupo = grupoRaw;
+    if (cecoRaw && !prev.ceco) prev.ceco = cecoRaw;
     if (area && !prev.area) prev.area = area;
     if (nombre && (!prev.trabajador || /^\d+$/.test(prev.trabajador))) prev.trabajador = nombre;
 
@@ -804,56 +924,95 @@ export async function parseAlmuerzoFile(file) {
   };
 }
 
-/** Jarras · CI + Fecha (K). Hasta 3 archivos se unen. */
+/** Excel col letter → 0-based index (H=7, K=10). */
+function colLetterIdx(letter) {
+  let n = 0;
+  const s = String(letter || "").toUpperCase().replace(/[^A-Z]/g, "");
+  for (let i = 0; i < s.length; i += 1) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n - 1;
+}
+
+/**
+ * Jarras Produccion_Licapa (y similares):
+ * - Col H = CI (DNI 8 dígitos) · Col K = Fecha · G=DNI texto · I/J nombre
+ * Hasta 3 archivos se unen (p. ej. Licapa + Licapa II).
+ */
 export async function parseJarrasFiles(files) {
   const list = Array.isArray(files) ? files : files ? [files] : [];
   const people = new Map();
   const fechas = new Set();
   const fileNames = [];
+  const perFile = [];
+  const COL_H = colLetterIdx("H"); // CI
+  const COL_G = colLetterIdx("G"); // DNI texto
+  const COL_K = colLetterIdx("K"); // Fecha
 
   for (const file of list) {
     fileNames.push(file.name);
     const buffer = await readFileBuffer(file);
-    const { rows } = sheetToMatrix(buffer);
-    const h = findHeaderRow(rows, ["ci", "fecha"]);
-    if (h < 0) {
-      // fallback: buscar CI solo
-      const h2 = findHeaderRow(rows, ["ci"]);
-      if (h2 < 0) throw new Error(`Jarras (${file.name}): no se encontró columna CI.`);
-    }
-    const headerRow = h >= 0 ? h : findHeaderRow(rows, ["ci"]);
-    const header = rows[headerRow];
+    const { rows, sheetName } = sheetToMatrixJarras(buffer);
+    let headerRow = findHeaderRow(rows, ["ci", "fecha"]);
+    if (headerRow < 0) headerRow = findHeaderRow(rows, ["ci"]);
+    if (headerRow < 0) headerRow = findHeaderRow(rows, ["dni", "fecha"]);
+    if (headerRow < 0) headerRow = findHeaderRow(rows, ["dni"]);
+    if (headerRow < 0) headerRow = findHeaderRow(rows, ["etiqueta"]);
+    if (headerRow < 0) headerRow = 0;
+
+    const header = rows[headerRow] || [];
     const iCi = colIndex(header, "ci");
-    const iDni = colIndex(header, "dni");
+    const iDniHdr = colIndex(header, "dni");
     const iApe = colIndex(header, "apellido");
-    const iNom = colIndex(header, "nombre");
-    const iFecha = colIndex(header, "fecha");
+    const iNom = colIndex(header, "nombre", "trabajador");
+    const iFechaHdr = colIndex(header, "fecha");
+    // Col H = CI (prioridad). Si H vacío, G / header DNI.
+    const iDniPrimary = iCi === COL_H || iCi < 0 ? COL_H : iCi;
+    const iFecha = iFechaHdr >= 0 ? iFechaHdr : COL_K;
+    let added = 0;
 
     for (let r = headerRow + 1; r < rows.length; r += 1) {
       const row = rows[r];
       if (!row || !row.length) continue;
-      const raw = cell(row, iCi) || cell(row, iDni);
-      if (isNoiseDoc(raw)) continue;
-      const dni = normalizeDni(raw);
-      const fecha = normalizeFecha(cell(row, iFecha));
-      if (!dni && !isBadDniAttempt(raw)) continue;
+      const rawH = cell(row, iDniPrimary);
+      const rawG = cell(row, iDniHdr >= 0 ? iDniHdr : COL_G);
+      const raw =
+        normalizeDni(rawH) != null
+          ? rawH
+          : normalizeDni(rawG) != null
+            ? rawG
+            : rawH || rawG;
+      if (isNoiseDoc(raw) && isNoiseDoc(rawG)) continue;
+      const dni = normalizeDni(raw) || normalizeDni(rawG);
+      let fecha = normalizeFecha(cell(row, iFecha));
+      if (!fecha) fecha = normalizeFecha(cell(row, COL_K));
+      if (!dni && !isBadDniAttempt(raw) && !isBadDniAttempt(rawG)) continue;
       const ape = String(cell(row, iApe) || "").trim();
       const nom = String(cell(row, iNom) || "").trim();
-      const trabajador = [ape, nom].filter(Boolean).join(" ").trim();
+      const trabajador = [ape, nom]
+        .filter((t) => t && !/^\(?\d/.test(t) && t.toUpperCase() !== "S/N")
+        .join(" ")
+        .trim();
       const key = `${dni || `raw:${String(raw).trim()}`}|${fecha || "?"}`;
       if (!people.has(key)) {
         people.set(key, {
           dni,
-          dniRaw: String(raw).trim(),
+          dniRaw: String(raw ?? "").trim(),
           trabajador,
           supervisor: "",
           fecha,
           base: "Jarras",
-          dniInvalido: !dni
+          dniInvalido: !dni,
+          sourceCol: "H",
+          fileName: file.name,
+          sheetName
         });
+        added += 1;
+      } else if (trabajador) {
+        const prev = people.get(key);
+        if (!prev.trabajador) prev.trabajador = trabajador;
       }
       if (fecha) fechas.add(fecha);
     }
+    perFile.push({ name: file.name, sheetName, personas: added, rows: rows.length });
   }
 
   return {
@@ -862,6 +1021,8 @@ export async function parseJarrasFiles(files) {
     sheetName: "merged",
     people: [...people.values()],
     fechas: [...fechas],
-    count: people.size
+    count: people.size,
+    files: list.length,
+    perFile
   };
 }

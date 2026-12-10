@@ -1428,9 +1428,9 @@ function buildModulosDetalleReport() {
 
   const items = [...buckets.values()]
     .map((g) => ({
-      fundo: g.fundo,
-      modulo: g.modulo,
-      actividad: g.actividad,
+        fundo: g.fundo,
+        modulo: g.modulo,
+        actividad: g.actividad,
       cantidad: g.workers.size,
       inicio: g.workers.size,
       extraSuper: 0,
@@ -1687,8 +1687,8 @@ function buildModulosCosechaReport() {
       };
     })
     .sort((a, b) => {
-      const ff = a.fundo.localeCompare(b.fundo, "es");
-      if (ff) return ff;
+        const ff = a.fundo.localeCompare(b.fundo, "es");
+        if (ff) return ff;
       return a.modulo.localeCompare(b.modulo, "es", { numeric: true });
     });
 
@@ -2640,11 +2640,11 @@ function exportModulosCosechaExcel() {
       const desde =
         report.showFundo || crossFundo
           ? `${m.fundoDesde || ""} · ${m.moduloDesde}`
-          : m.moduloDesde;
+        : m.moduloDesde;
       const hacia =
         report.showFundo || crossFundo
           ? `${m.fundoHacia || ""} · ${m.moduloHacia}`
-          : m.moduloHacia;
+        : m.moduloHacia;
       rows.push({
         cells: [
           { value: m.supervisor },
