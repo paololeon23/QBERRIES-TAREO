@@ -7,8 +7,8 @@ import {
   parseMolineteFile,
   parseAlmuerzoFile,
   parseJarrasFiles
-} from "./verificacion-parser.js?v=20261210jar2";
-import { runCruce } from "./verificacion-rules.js?v=20261210jar2";
+} from "./verificacion-parser.js?v=20261216jar1";
+import { runCruce } from "./verificacion-rules.js?v=20261216jar1";
 
 const MAX_JARRAS = 3;
 const SLOTS = ["agri", "molinete", "almuerzo", "jarras"];
@@ -356,9 +356,17 @@ function renderFiles(slot, files) {
 }
 
 /**
- * Almuerzo nunca es obligatorio: se puede omitir y Verificar igual
- * (Asistencia + CAS + Jarras). Solo Jarras avisa en rojo en pestaña Verificación.
+ * Almuerzo nunca es obligatorio.
+ * Verificar: Asistencia + CAS, o Asistencia + Jarras (CAS se puede omitir).
  */
+function canVerify() {
+  return Boolean(state.agri && (state.molinete || state.jarras.length));
+}
+
+function emptyMolinete() {
+  return { people: [], fechas: [], count: 0 };
+}
+
 function syncOptionalSlotWarnings() {
   const show = state.tab === "verificacion" || state.tab === "jarras" || state.tab === "almuerzo";
   const almuerzo = document.querySelector('.verif-slot[data-slot="almuerzo"]');
@@ -376,16 +384,18 @@ function syncUi() {
   renderFiles("almuerzo", state.almuerzo);
   renderFiles("jarras", state.jarras);
 
-  // Verificar con Asistencia + CAS (+ Jarras opcional). Almuerzo nunca bloquea.
-  const ready = Boolean(state.agri && state.molinete);
+  // Verificar: Asistencia + CAS, o Asistencia + Jarras. Almuerzo nunca bloquea.
+  const ready = canVerify();
   const btn = $("btnVerifCorrer");
   if (btn) {
     btn.disabled = !ready;
     btn.title = ready
-      ? "Cruza Asistencia + CAS" +
-        (state.jarras.length ? " + Jarras" : "") +
-        (state.almuerzo ? " + Almuerzo" : " (Almuerzo omitido OK)")
-      : "Sube Asistencia y CAS para verificar";
+      ? state.molinete
+        ? "Cruza Asistencia + CAS" +
+          (state.jarras.length ? " + Jarras" : "") +
+          (state.almuerzo ? " + Almuerzo" : " (Almuerzo omitido OK)")
+        : "Cruza Asistencia + Jarras · muestra si todo OK o falta gente"
+      : "Sube Asistencia + CAS, o Asistencia + Jarras, para verificar";
   }
   syncOptionalSlotWarnings();
 }
@@ -424,7 +434,8 @@ function clearHoras() {
     state.lastParsed = { ...state.lastParsed, horas: null };
     const result = runCruce(state.lastParsed, {
       empleadosDnis: state.empleadosDnis,
-      empleadosByDni: state.empleadosByDni
+      empleadosByDni: state.empleadosByDni,
+      casLoaded: Boolean(state.molinete)
     });
     renderCruceResult(result);
     setStatus(
@@ -603,59 +614,67 @@ function bindJarrasAdd() {
   });
 }
 
+let verifFillingFilters = false;
+
+function fillSelectStable(flt, list, blankLabel, cur) {
+  if (!flt) return "";
+  const vals = list || [];
+  const next = cur && vals.includes(cur) ? cur : "";
+  const nextSig = `${blankLabel}\u0001${vals.join("\u0001")}\u0001${next}`;
+  const curSig = `${flt.options[0]?.textContent || ""}\u0001${[...flt.options]
+    .slice(1)
+    .map((o) => o.value)
+    .join("\u0001")}\u0001${flt.value}`;
+  if (curSig === nextSig) {
+    flt.disabled = vals.length === 0;
+    return next;
+  }
+  verifFillingFilters = true;
+  try {
+    flt.innerHTML =
+      `<option value="">${blankLabel}</option>` +
+      vals.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+    flt.value = next;
+    flt.disabled = vals.length === 0;
+  } finally {
+    verifFillingFilters = false;
+  }
+  return next;
+}
+
 function fillFundoFilter(fundos) {
-  const flt = $("verifFltFundo");
-  if (!flt) return;
-  const cur = state.fundo || "";
   const list = (fundos || []).filter((f) => {
     const s = String(f || "").trim();
     return s && s !== "—" && s !== "-" && s !== "–";
   });
-  flt.innerHTML =
-    `<option value="">Todos los fundos</option>` +
-    list.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join("");
-  flt.value = cur && list.includes(cur) ? cur : "";
-  state.fundo = flt.value;
-  flt.disabled = list.length === 0;
+  state.fundo = fillSelectStable($("verifFltFundo"), list, "Todos los fundos", state.fundo || "");
 }
 
 function fillActividadFilter(actividades) {
-  const flt = $("verifFltActividad");
-  if (!flt) return;
-  const cur = state.actividad || "";
-  const list = actividades || [];
-  flt.innerHTML =
-    `<option value="">Todas las actividades</option>` +
-    list.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
-  flt.value = cur && list.includes(cur) ? cur : "";
-  state.actividad = flt.value;
-  flt.disabled = list.length === 0;
+  state.actividad = fillSelectStable(
+    $("verifFltActividad"),
+    actividades || [],
+    "Todas las actividades",
+    state.actividad || ""
+  );
 }
 
 function fillAreaFilter(areas) {
-  const flt = $("verifFltArea");
-  if (!flt) return;
-  const cur = state.area || "";
-  const list = areas || [];
-  flt.innerHTML =
-    `<option value="">Todas las áreas</option>` +
-    list.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
-  flt.value = cur && list.includes(cur) ? cur : "";
-  state.area = flt.value;
-  flt.disabled = list.length === 0;
+  state.area = fillSelectStable(
+    $("verifFltArea"),
+    areas || [],
+    "Todas las áreas",
+    state.area || ""
+  );
 }
 
 function fillSupervisorFilter(supervisores) {
-  const flt = $("verifFltSupervisor");
-  if (!flt) return;
-  const cur = state.supervisor || "";
-  const list = supervisores || [];
-  flt.innerHTML =
-    `<option value="">Todos los supervisores</option>` +
-    list.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
-  flt.value = cur && list.includes(cur) ? cur : "";
-  state.supervisor = flt.value;
-  flt.disabled = list.length === 0;
+  state.supervisor = fillSelectStable(
+    $("verifFltSupervisor"),
+    supervisores || [],
+    "Todos los supervisores",
+    state.supervisor || ""
+  );
 }
 
 function collectFilterValues(rows, key, reject) {
@@ -803,13 +822,18 @@ function syncTableHead() {
   document.getElementById("verifTable")?.classList.toggle("verif-table--empleados", empMode);
 }
 
+let paintBusy = false;
+
 function paintTable() {
+  if (paintBusy || verifFillingFilters) return;
   const result = state.result;
   const shell = $("verifTableShell");
   const body = $("verifTableBody");
   if (!shell || !body || !result) return;
+  paintBusy = true;
   shell.hidden = false;
 
+  try {
   syncFiltersFromTab();
   let rows = rowsForTab(result).filter(rowMatchesFilters);
   const empMode = state.tab === "emp-sin-cas";
@@ -827,18 +851,20 @@ function paintTable() {
       if (jt === 0 && at === 0) {
         emptyMsg = state.jarras.length
           ? `Se subieron ${state.jarras.length} archivo(s) Jarras pero no se leyeron DNIs (col. H = CI). Revisa Produccion_Licapa y vuelve a Verificar.`
-          : "Sin Excel de Jarras (ni Almuerzo). Sube Jarras (DNI col. H) para cruzar vs AgriTracer.";
+          : "Sin Excel de Jarras (ni Almuerzo). Sube Jarras (DNI col. H) para cruzar vs Asistencia.";
       } else if (result.verificacionOk) {
         const parts = [];
         if (jt > 0) {
           parts.push(
-            `Jarras: Todo correcto · ${jo}/${jt} personal con AgriTracer / Asistencia`
+            `Todo correcto · ${jo}/${jt} personas de Jarras están en Asistencia`
           );
         }
         if (at > 0) {
           parts.push(`Almuerzo: Todo correcto · ${ao}/${at}`);
         }
         emptyMsg = parts.join(" · ") || "Todo correcto.";
+      } else {
+        emptyMsg = "Hay filtros que ocultan las personas que faltan. Quita Área / Fundo / Actividad / Supervisor.";
       }
     }
     const okCls =
@@ -894,6 +920,9 @@ function paintTable() {
       </tr>`;
     })
     .join("");
+  } finally {
+    paintBusy = false;
+  }
 }
 
 async function onTomarImagen() {
@@ -990,11 +1019,14 @@ function renderCruceResult(result) {
   state.fundo = "";
   state.actividad = "";
   state.supervisor = "";
-  if (result.totalMolineteSinAgri > 0) state.tab = "mol-sin-agri";
+  // Jarras cargado: abrir Verificación con OK o gente que falta
+  if (state.jarras.length || (result.jarrasTotal || 0) > 0) {
+    state.tab = "verificacion";
+  } else if (result.totalMolineteSinAgri > 0) state.tab = "mol-sin-agri";
   else if (result.totalOtrosErrores > 0) state.tab = "otros";
   else if (result.totalEmpleadosSinCas > 0) state.tab = "emp-sin-cas";
   else if (result.totalObservaciones > 0) state.tab = "obs";
-  else state.tab = "mol-sin-agri";
+  else state.tab = result.casLoaded === false ? "verificacion" : "mol-sin-agri";
   document.querySelectorAll(".verif-tab").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.verifTab === state.tab);
   });
@@ -1082,25 +1114,27 @@ async function ensureEmpleadosCatalog() {
 
 async function onVerificar() {
   if (state.busy) return;
-  if (!state.agri || !state.molinete) {
-    setStatus("Faltan bases: Asistencia y CAS.", "error");
+  if (!canVerify()) {
+    setStatus("Sube Asistencia y CAS, o Asistencia y Jarras.", "error");
     return;
   }
 
   const btn = $("btnVerifCorrer");
+  const casLoaded = Boolean(state.molinete);
   state.busy = true;
   if (btn) {
     btn.disabled = true;
     btn.textContent = "Cruzando…";
   }
   const extras = [
+    casLoaded ? "CAS" : null,
     state.jarras.length ? "Jarras" : null,
     state.almuerzo ? "Almuerzo" : null
   ].filter(Boolean);
   setStatus(
     extras.length
-      ? `Uniendo Asistencia + CAS + ${extras.join(" + ")} por DNI + Fecha…`
-      : "Uniendo Asistencia + CAS por DNI + Fecha (Almuerzo omitido)…",
+      ? `Uniendo Asistencia + ${extras.join(" + ")} por DNI + Fecha…`
+      : "Uniendo Asistencia por DNI + Fecha…",
     ""
   );
 
@@ -1108,12 +1142,11 @@ async function onVerificar() {
     await ensureEmpleadosCatalog();
     const parsed = {
       agri: await parseAgriFile(state.agri),
-      molinete: await parseMolineteFile(state.molinete),
+      molinete: casLoaded ? await parseMolineteFile(state.molinete) : emptyMolinete(),
       almuerzo: null,
       jarras: null,
       horas: null
     };
-    // Almuerzo opcional: sin archivo se valida igual Asistencia + CAS (+ Jarras si hay).
     if (state.almuerzo) parsed.almuerzo = await parseAlmuerzoFile(state.almuerzo);
     if (state.jarras.length) parsed.jarras = await parseJarrasFiles(state.jarras);
     if (state.horas) parsed.horas = await parseAgriFile(state.horas);
@@ -1121,17 +1154,36 @@ async function onVerificar() {
     state.lastParsed = parsed;
     const result = runCruce(parsed, {
       empleadosDnis: state.empleadosDnis,
-      empleadosByDni: state.empleadosByDni
+      empleadosByDni: state.empleadosByDni,
+      casLoaded
     });
     renderCruceResult(result);
 
-    const kind = result.totalInconsistencias ? "" : "ok";
+    const jt = result.jarrasTotal || 0;
+    const jo = result.jarrasOk || 0;
+    const miss = result.jarrasSinTareo || 0;
+    const jarrasLine =
+      jt > 0
+        ? miss
+          ? `Jarras: faltan ${miss} de ${jt}`
+          : `Jarras: todo correcto · ${jo}/${jt}`
+        : `${result.totalVerificacionExtra || 0} Verificación`;
+    const kind =
+      jt > 0
+        ? miss || !result.verificacionOk
+          ? "error"
+          : "ok"
+        : result.totalInconsistencias
+          ? ""
+          : "ok";
     setStatus(
       `Cruce ${result.fechaCruce || "sin fecha"} · ` +
-        `${result.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
-        `${result.totalOtrosErrores || 0} TAREO SIN CAS · ` +
-        `${result.totalEmpleadosSinCas || 0} Empleados · ` +
-        `${result.totalVerificacionExtra || 0} Verificación · ` +
+        (casLoaded
+          ? `${result.totalMolineteSinAgri || 0} CAS SIN TAREO · ` +
+            `${result.totalOtrosErrores || 0} TAREO SIN CAS · ` +
+            `${result.totalEmpleadosSinCas || 0} Empleados · `
+          : "CAS omitido · ") +
+        `${jarrasLine} · ` +
         `${result.totalObservaciones || 0} obs.` +
         (parsed.horas ? ` · Horas ${parsed.horas.count || parsed.horas.people?.length || 0}` : ""),
       kind
@@ -1143,7 +1195,7 @@ async function onVerificar() {
     state.busy = false;
     if (btn) {
       btn.textContent = "Verificar";
-      btn.disabled = !(state.agri && state.molinete);
+      btn.disabled = !canVerify();
     }
   }
 }
@@ -1157,9 +1209,9 @@ async function onImportHoras(file) {
   state.horas = file;
   syncHorasUi();
 
-  if (!state.lastParsed && !(state.agri && state.molinete)) {
+  if (!state.lastParsed && !canVerify()) {
     setStatus(
-      `Reporte de Horas listo: ${file.name}. Primero Verifica Asistencia + CAS; luego se ubicará ayer/hoy.`,
+      `Reporte de Horas listo: ${file.name}. Primero Verifica Asistencia + CAS, o Asistencia + Jarras.`,
       ""
     );
     return;
@@ -1178,7 +1230,8 @@ async function onImportHoras(file) {
     state.lastParsed = { ...state.lastParsed, horas: horasParsed };
     const result = runCruce(state.lastParsed, {
       empleadosDnis: state.empleadosDnis,
-      empleadosByDni: state.empleadosByDni
+      empleadosByDni: state.empleadosByDni,
+      casLoaded: Boolean(state.molinete)
     });
     renderCruceResult(result);
     const nFill = result.completedFromHoras || 0;
@@ -1227,22 +1280,15 @@ function init() {
   });
   syncHorasUi();
 
-  $("verifFltArea")?.addEventListener("change", (e) => {
-    state.area = e.target.value || "";
+  const onVerifFilter = (key, e) => {
+    if (verifFillingFilters || paintBusy) return;
+    state[key] = e.target.value || "";
     paintTable();
-  });
-  $("verifFltFundo")?.addEventListener("change", (e) => {
-    state.fundo = e.target.value || "";
-    paintTable();
-  });
-  $("verifFltActividad")?.addEventListener("change", (e) => {
-    state.actividad = e.target.value || "";
-    paintTable();
-  });
-  $("verifFltSupervisor")?.addEventListener("change", (e) => {
-    state.supervisor = e.target.value || "";
-    paintTable();
-  });
+  };
+  $("verifFltArea")?.addEventListener("change", (e) => onVerifFilter("area", e));
+  $("verifFltFundo")?.addEventListener("change", (e) => onVerifFilter("fundo", e));
+  $("verifFltActividad")?.addEventListener("change", (e) => onVerifFilter("actividad", e));
+  $("verifFltSupervisor")?.addEventListener("change", (e) => onVerifFilter("supervisor", e));
   $("btnCloseVerifHoras")?.addEventListener("click", closeHorasModal);
   $("btnVerifHorasModalClose")?.addEventListener("click", closeHorasModal);
   $("btnVerifHorasModalOk")?.addEventListener("click", reportHorasOk);

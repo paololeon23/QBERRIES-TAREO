@@ -1,6 +1,6 @@
 /** Motor de reglas: valida suma del día (turnos) solo en COSTO DE COSECHA. */
 
-import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261208area1";
+import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261216extra2";
 import {
   countSupervisoresCosto,
   isSupervisorSoloHorasEquipo,
@@ -180,14 +180,10 @@ export function validateDataset(parsed) {
     });
   });
 
-  // Validación de horas por DÍA (suma de turnos), solo COSTO DE COSECHA.
-  // < 9.6 posible pase · exacto 9.6/11.6 OK · 10.1/10.6/12 aviso · resto ≠ exacto error.
+  // Validación de horas por DÍA (suma de turnos) — TODAS las actividades
+  // (COSECHA, SANIDAD, CALIDAD, PRE MEZCLA, etc.): < 9.6 = posible pase / salida.
   const dayGroups = new Map();
   rows.forEach((row) => {
-    if (!row.esCostoCosecha) {
-      row.dayFlags[HOURS_LABEL] = row.totalDia == null && row.horasTurno == null ? "na" : "ok";
-      return;
-    }
     const key = dayGroupKey(row);
     if (!dayGroups.has(key)) dayGroups.set(key, []);
     dayGroups.get(key).push(row);
@@ -742,7 +738,7 @@ export function validateDataset(parsed) {
     }
 
     row.tipoBucket = detectTipoBucket(row);
-    // Posible pase (suma < 9.6) gana sobre horario irregular; no sobre datos rotos / cruce.
+    // Posible pase / corte (suma < 9.6) siempre: SANIDAD, CALIDAD, etc.
     const hardBlock =
       row.flags.includes("cruce") ||
       row.flags.includes("ceco") ||
@@ -750,14 +746,38 @@ export function validateDataset(parsed) {
       row.flags.includes("sin-trabajador") ||
       row.flags.includes("actividad-invalida") ||
       row.flags.includes("equipo-incompleto");
-    if (row.flags.includes("posible-salida") && !hardBlock) {
+    const sumH = Number(row.sumaHorasPago ?? row.totalDia ?? row.horas);
+    const esPaseCorte =
+      row.flags.includes("posible-salida") ||
+      row.dayFlags?.[HOURS_LABEL] === "posible-salida" ||
+      (Number.isFinite(sumH) && sumH > 0 && sumH < 9.6 - 0.02);
+    if (esPaseCorte) {
+      if (!row.flags.includes("posible-salida")) row.flags.push("posible-salida");
+      row.dayFlags[HOURS_LABEL] = "posible-salida";
+    }
+    const esExtra =
+      row.flags.includes("aviso") ||
+      row.dayFlags?.[HOURS_LABEL] === "aviso" ||
+      row.dayFlags?.[HOURS_LABEL] === "aviso-hora" ||
+      (Number.isFinite(sumH) && sumH > 9.6 + 0.02 && sumH <= 12.02);
+    if (esExtra) {
+      if (!row.flags.includes("aviso")) row.flags.push("aviso");
+      if (row.dayFlags[HOURS_LABEL] !== "aviso-hora") {
+        row.dayFlags[HOURS_LABEL] = row.dayFlags[HOURS_LABEL] || "aviso";
+      }
+    }
+    if (esPaseCorte && !hardBlock) {
       row.status = "posible-salida";
+    } else if (esExtra && !hardBlock) {
+      row.status = "aviso";
     } else if (row.flags.includes("rojo")) {
       row.status = "rojo";
     } else if (row.flags.includes("aviso")) {
       row.status = "aviso";
-    } else if (row.flags.includes("posible-salida")) {
+    } else if (esPaseCorte) {
       row.status = "posible-salida";
+    } else if (esExtra) {
+      row.status = "aviso";
     } else {
       row.status = "ok";
     }
@@ -882,14 +902,12 @@ export function validateDataset(parsed) {
     naByGroup.set(key, (naByGroup.get(key) || 0) + 1);
   });
 
-  // KPIs de horas por persona-día (no por fila/turno)
+  // KPIs de horas por persona-día (todas las actividades; < 9.6 = posible salida)
   const dayStatus = new Map();
-  rows
-    .filter((r) => r.esCostoCosecha)
-    .forEach((row) => {
-      const key = dayGroupKey(row);
-      if (!dayStatus.has(key)) dayStatus.set(key, row.status);
-    });
+  rows.forEach((row) => {
+    const key = dayGroupKey(row);
+    if (!dayStatus.has(key)) dayStatus.set(key, row.status);
+  });
 
   return {
     rows,

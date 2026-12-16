@@ -14,7 +14,7 @@ import {
   normalizeAreaGrupo,
   AREAS_ASISTENCIA,
   recomputeAgriHours
-} from "./verificacion-parser.js?v=20261210jar2";
+} from "./verificacion-parser.js?v=20261216jar1";
 
 const TOL_MIN = 20;
 const AM_START_LIST = [6 * 60 + 30, 7 * 60 + 30]; // 06:30 · 07:30
@@ -337,16 +337,21 @@ function completeAgriFromHoras(agriP, horasP) {
 }
 
 /**
- * @param {{ agri, molinete, almuerzo?, jarras?, horas? }} parsed
+ * @param {{ agri, molinete?, almuerzo?, jarras?, horas? }} parsed
  *        horas = Reporte de Horas (ayer+hoy):
  *        1) ubica supervisor · fundo · actividad (CAS SIN TAREO / huecos)
  *        2) completa turnos/horas faltantes en Asistencia (mismo DNI+fecha)
- * @param {{ empleadosDnis?: Set<string>|string[], empleadosByDni?: Map<string, {nombre?: string, cargo?: string, area?: string}> }} [options]
+ * @param {{ empleadosDnis?: Set<string>|string[], empleadosByDni?: Map<string, {nombre?: string, cargo?: string, area?: string}>, casLoaded?: boolean }} [options]
  *        Empleados (staff): Supervisor = EMPLEADO · Fundo = LICAPA
+ *        casLoaded=false: cruce Asistencia + Jarras (CAS omitido)
  */
 export function runCruce(parsed, options = {}) {
   const agri = parsed.agri?.people || [];
   const mol = parsed.molinete?.people || [];
+  const casLoaded =
+    typeof options.casLoaded === "boolean"
+      ? options.casLoaded
+      : Boolean((parsed.molinete?.people || []).length);
   const alm = parsed.almuerzo?.people || [];
   const jar = parsed.jarras?.people || [];
   const horas = parsed.horas?.people || [];
@@ -538,7 +543,7 @@ export function runCruce(parsed, options = {}) {
   });
 
   // CAS con marcaje y SIN tareo (NO incluye empleados del listado 35)
-  molMap.forEach((p, key) => {
+  if (casLoaded) molMap.forEach((p, key) => {
     if (!p.dni) return;
     if (isEmpleado(p.dni)) return;
     if (agriMap.has(key)) return;
@@ -568,7 +573,7 @@ export function runCruce(parsed, options = {}) {
    * - CAS sin entrada ni salida
    * Ej. 70839380 marcó entrada y no salida → entra aquí.
    */
-  agriMap.forEach((p, key) => {
+  if (casLoaded) agriMap.forEach((p, key) => {
     if (!p.dni) return;
     if (isEmpleado(p.dni)) return;
     const molP = molMap.get(key);
@@ -603,7 +608,7 @@ export function runCruce(parsed, options = {}) {
   });
 
   // Empleados (35): arriba los que marcaron CAS · abajo los que NO marcaron CAS
-  empleadosDnis.forEach((dni) => {
+  if (casLoaded) empleadosDnis.forEach((dni) => {
     if (!dni || !fechaCruce) return;
     const key = `${dni}|${fechaCruce}`;
     const molP = molMap.get(key);
@@ -669,9 +674,11 @@ export function runCruce(parsed, options = {}) {
       trabajador: p.trabajador || "—",
       fecha: day || fechaCruce || "—",
       base: "Jarras",
-      detalle: inCas
-        ? "Jarras sin tareo (AgriTracer) · sí CAS"
-        : "Jarras sin tareo ni CAS",
+      detalle: !casLoaded
+        ? "Jarras sin tareo (Asistencia) · falta en tareo"
+        : inCas
+          ? "Jarras sin tareo (AgriTracer) · sí CAS"
+          : "Jarras sin tareo ni CAS",
       tipo: "jarras"
     });
   });
@@ -707,7 +714,7 @@ export function runCruce(parsed, options = {}) {
   agriMap.forEach((p, key) => {
     if (!p.dni) return;
     if (isEmpleado(p.dni)) return;
-    const molP = molMap.get(key);
+    const molP = casLoaded ? molMap.get(key) : null;
     const casIncompleto =
       molP && (molP.horaEntradaMin == null || molP.horaSalidaMin == null);
     const avisosMolRaw = molP ? checkHorarioAgriMolinete(p, molP).avisos : [];
@@ -889,6 +896,7 @@ export function runCruce(parsed, options = {}) {
     totalVerificacionExtra: verificacionExtra.length,
     horasLoaded: horas.length > 0,
     completedFromHoras,
+    casLoaded,
     jarrasTotal,
     jarrasOk,
     jarrasSinTareo: Math.max(0, jarrasTotal - jarrasOk),

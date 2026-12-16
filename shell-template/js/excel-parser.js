@@ -28,7 +28,7 @@ export function matchExactHourStep(hours) {
 }
 
 /**
- * Clasifica suma del día (COSTO DE COSECHA) — solo valores exactos:
+ * Clasifica suma del día (cualquier actividad) — valores exactos:
  * - posible-salida: > 0 y < 9.6
  * - ok: exacto 9.6
  * - aviso: extras 10.1 (+0.5), 10.6 (+1), 11.1 (+1.5), 11.6, 12

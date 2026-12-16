@@ -6,7 +6,7 @@ import {
   HOURS_LABEL,
   HOUR_BASE,
   isNombreTrabajadorVacio
-} from "./excel-parser.js?v=20261208area1";
+} from "./excel-parser.js?v=20261216extra2";
 import {
   ACTIVIDADES_HORARIO_NUEVO,
   isActividadHorarioNuevo,
@@ -195,8 +195,12 @@ function buildActividadOptions(excelActs) {
   return options;
 }
 
-/** Predeterminadas: las del set nuevo presentes en options + “(Sin actividad)” si hay. */
-export function defaultSelectedActividades(available) {
+function rowSumaHoras(row) {
+  return Number(row?.sumaHorasPago ?? row?.totalDia ?? row?.horas ?? row?.hoursByDay?.["Suma de Horas Pago"]);
+}
+
+/** Predeterminadas: las 9 de cosecha + actividades con corte (suma < 9.6). */
+export function defaultSelectedActividades(available, rows = []) {
   const list = available || [];
   const picked = [];
   ACTIVIDADES_HORARIO_NUEVO.forEach((label) => {
@@ -208,6 +212,21 @@ export function defaultSelectedActividades(available) {
   if (list.includes(ACT_SIN_ACTIVIDAD) && !picked.includes(ACT_SIN_ACTIVIDAD)) {
     picked.push(ACT_SIN_ACTIVIDAD);
   }
+  (rows || []).forEach((r) => {
+    const sum = rowSumaHoras(r);
+    const esCorte = Number.isFinite(sum) && sum > 0 && sum < 9.6 - 0.02;
+    const esExtra = Number.isFinite(sum) && sum > 9.6 + 0.02 && sum <= 12.02;
+    if (!esCorte && !esExtra) return;
+    const raw = String(r.actividad || "").trim();
+    if (!raw) {
+      if (list.includes(ACT_SIN_ACTIVIDAD) && !picked.includes(ACT_SIN_ACTIVIDAD)) {
+        picked.push(ACT_SIN_ACTIVIDAD);
+      }
+      return;
+    }
+    const found = list.find((a) => actividadHorarioKey(a) === actividadHorarioKey(raw));
+    if (found && !picked.includes(found)) picked.push(found);
+  });
   return picked;
 }
 
@@ -262,7 +281,10 @@ export function initActividadFilterFromRows(rows, { forceDefaults = true } = {})
   const excelActs = uniqueActividades(rows);
   actividadFilterState.available = buildActividadOptions(excelActs);
   if (forceDefaults || !actividadFilterState.initialized) {
-    actividadFilterState.selected = defaultSelectedActividades(actividadFilterState.available);
+    actividadFilterState.selected = defaultSelectedActividades(
+      actividadFilterState.available,
+      rows
+    );
     actividadFilterState.initialized = true;
   } else {
     /* Conservar selección válida; completar defaults si quedó vacío */
@@ -274,7 +296,10 @@ export function initActividadFilterFromRows(rows, { forceDefaults = true } = {})
           : availNorm.has(actividadHorarioKey(a))
     );
     if (!actividadFilterState.selected.length) {
-      actividadFilterState.selected = defaultSelectedActividades(actividadFilterState.available);
+      actividadFilterState.selected = defaultSelectedActividades(
+        actividadFilterState.available,
+        rows
+      );
     }
   }
   syncActividadFilterButton();
@@ -449,22 +474,23 @@ export function collapseToDayRows(rows) {
       detalle = formatHour(sum);
     }
 
-    // Mantener dayFlags de horas alineado a la suma recalculada
+    // Suma del día (cualquier actividad): < 9.6 → posible salida
     let sumaFlag = agg.dayFlags?.[HOURS_LABEL] || "ok";
-    if (agg.esCostoCosecha) {
+    {
       const classified = classifyDayHours(sum);
       sumaFlag = classified.flag === "na" ? "na" : classified.flag;
       if (classified.tip) agg.tipHoras = classified.tip;
+      if (!Array.isArray(agg.flags)) agg.flags = [];
+      if (!agg.dayFlags) agg.dayFlags = {};
+      agg.dayFlags[HOURS_LABEL] = sumaFlag;
       if (sumaFlag === "rojo") {
         agg.status = "rojo";
-        if (!Array.isArray(agg.flags)) agg.flags = [];
         if (!agg.flags.includes("rojo")) agg.flags.push("rojo");
       } else if (
         (sumaFlag === "aviso" || sumaFlag === "aviso-hora") &&
         agg.status !== "rojo"
       ) {
         agg.status = "aviso";
-        if (!Array.isArray(agg.flags)) agg.flags = [];
         if (!agg.flags.includes("aviso")) agg.flags.push("aviso");
       } else if (
         sumaFlag === "posible-salida" &&
@@ -472,7 +498,6 @@ export function collapseToDayRows(rows) {
         agg.status !== "aviso"
       ) {
         agg.status = "posible-salida";
-        if (!Array.isArray(agg.flags)) agg.flags = [];
         if (!agg.flags.includes("posible-salida")) agg.flags.push("posible-salida");
       }
     }
@@ -511,6 +536,12 @@ export function collapseToDayRows(rows) {
       sumaFlag === "posible-salida" ||
       agg.status === "posible-salida" ||
       (agg.flags || []).includes("posible-salida");
+    const isExtra =
+      sumaFlag === "aviso" ||
+      sumaFlag === "aviso-hora" ||
+      agg.status === "aviso" ||
+      (agg.flags || []).includes("aviso") ||
+      (Number.isFinite(sum) && sum > 9.6 + 0.02 && sum <= 12.02);
     const hardBlock =
       agg.dayFlags?.ceco === "rojo" ||
       agg.dayFlags?.documento === "rojo" ||
@@ -525,6 +556,7 @@ export function collapseToDayRows(rows) {
     const hardDataError =
       hardBlock ||
       (!isPase &&
+        !isExtra &&
         (iniFlag === "rojo" ||
           finFlag === "rojo" ||
           (agg.flags || []).includes("rojo")));
@@ -536,6 +568,10 @@ export function collapseToDayRows(rows) {
       agg.status = "posible-salida";
       if (!Array.isArray(agg.flags)) agg.flags = [];
       if (!agg.flags.includes("posible-salida")) agg.flags.push("posible-salida");
+    } else if (isExtra) {
+      agg.status = "aviso";
+      if (!Array.isArray(agg.flags)) agg.flags = [];
+      if (!agg.flags.includes("aviso")) agg.flags.push("aviso");
     }
 
     delete agg._turnHours;
@@ -567,84 +603,112 @@ export function collapseToDayRows(rows) {
 }
 
 export function populateFilters(state, options = {}) {
-  const errorOnly = Boolean(options.errorOnly);
-  const warnOnly = Boolean(options.warnOnly);
-  const paseOnly = Boolean(options.paseOnly);
-  const dupOnly = Boolean(options.dupOnly);
-  const allRows = state?.validated?.rows || [];
-  const rows = errorOnly
-    ? allRows.filter((r) => r.status === "rojo")
-    : warnOnly
-      ? allRows.filter((r) => r.status === "aviso")
-      : paseOnly
-        ? allRows.filter((r) => r.status === "posible-salida")
-        : dupOnly
-          ? allRows.filter((r) => (r.flags || []).includes("duplicado"))
-          : allRows;
+  fillingTareoFilters += 1;
+  try {
+    const errorOnly = Boolean(options.errorOnly);
+    const warnOnly = Boolean(options.warnOnly);
+    const paseOnly = Boolean(options.paseOnly);
+    const dupOnly = Boolean(options.dupOnly);
+    const allRows = state?.validated?.rows || [];
+    const rows = errorOnly
+      ? allRows.filter((r) => r.status === "rojo")
+        : warnOnly
+          ? allRows.filter((r) => isAdvertenciaDay(r))
+          : paseOnly
+          ? allRows.filter((r) => isPosibleSalidaDay(r))
+          : dupOnly
+            ? allRows.filter((r) => (r.flags || []).includes("duplicado"))
+            : allRows;
 
-  const fechaSel = document.getElementById("fltFecha")?.value || "";
-  const variedadSel = document.getElementById("fltVariedad")?.value || "";
-  const fundoSel = document.getElementById("fltFundo")?.value || "";
+    const fechaSel = document.getElementById("fltFecha")?.value || "";
+    const variedadSel = document.getElementById("fltVariedad")?.value || "";
+    const fundoSel = document.getElementById("fltFundo")?.value || "";
 
-  const byFecha = fechaSel
-    ? rows.filter((r) => String(r.fecha || "").trim() === fechaSel)
-    : rows;
-  const byVariedad = variedadSel ? byFecha.filter((r) => matchVariedadFilter(r, variedadSel)) : byFecha;
-  const byFundo = fundoSel ? byFecha.filter((r) => r.fundo === fundoSel) : byFecha;
-  const linked = variedadSel || fundoSel
-    ? byFecha.filter((r) => {
-        if (variedadSel && !matchVariedadFilter(r, variedadSel)) return false;
-        if (fundoSel && r.fundo !== fundoSel) return false;
-        return true;
-      })
-    : byFecha;
+    const byFecha = fechaSel
+      ? rows.filter((r) => String(r.fecha || "").trim() === fechaSel)
+      : rows;
+    const byVariedad = variedadSel
+      ? byFecha.filter((r) => matchVariedadFilter(r, variedadSel))
+      : byFecha;
+    const byFundo = fundoSel ? byFecha.filter((r) => r.fundo === fundoSel) : byFecha;
+    const linked =
+      variedadSel || fundoSel
+        ? byFecha.filter((r) => {
+            if (variedadSel && !matchVariedadFilter(r, variedadSel)) return false;
+            if (fundoSel && r.fundo !== fundoSel) return false;
+            return true;
+          })
+        : byFecha;
 
-  fillSelect(
-    document.getElementById("fltSupervisor"),
-    [...new Set(linked.map((r) => r.supervisor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")),
-    "Supervisor"
-  );
-  fillSelect(
-    document.getElementById("fltFundo"),
-    [...new Set(byVariedad.map((r) => r.fundo).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")),
-    "Fundo"
-  );
-  const variedadesOpts = uniqueVariedadLabels([
-    ...byFundo.map((r) => rowVariedad(r)),
-    ...byFundo.map((r) => variedadDesdeLote(r)),
-    ...[...new Set(byFundo.map((r) => r.fundo))].flatMap((fundo) => variedadesCatalogoFundo(fundo))
-  ]);
-  fillSelect(document.getElementById("fltVariedad"), variedadesOpts, "Variedad", { keepByNorm: true });
+    fillSelect(
+      document.getElementById("fltSupervisor"),
+      [...new Set(linked.map((r) => r.supervisor).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, "es")
+      ),
+      "Supervisor"
+    );
+    fillSelect(
+      document.getElementById("fltFundo"),
+      [...new Set(byVariedad.map((r) => r.fundo).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, "es")
+      ),
+      "Fundo"
+    );
+    const variedadesOpts = uniqueVariedadLabels([
+      ...byFundo.map((r) => rowVariedad(r)),
+      ...byFundo.map((r) => variedadDesdeLote(r)),
+      ...[...new Set(byFundo.map((r) => r.fundo))].flatMap((fundo) =>
+        variedadesCatalogoFundo(fundo)
+      )
+    ]);
+    fillSelect(document.getElementById("fltVariedad"), variedadesOpts, "Variedad", {
+      keepByNorm: true
+    });
 
-  initActividadFilterFromRows(allRows, { forceDefaults: !actividadFilterState.initialized });
+    initActividadFilterFromRows(allRows, {
+      forceDefaults: !actividadFilterState.initialized
+    });
 
-  const estado = document.getElementById("fltEstado");
-  if (estado && errorOnly) {
-    estado.innerHTML = `<option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>`;
-    estado.value = "rojo";
-    estado.disabled = true;
-  } else if (estado && warnOnly) {
-    estado.innerHTML = `<option value="aviso">Advertencia ≤ 12</option>`;
-    estado.value = "aviso";
-    estado.disabled = true;
-  } else if (estado && paseOnly) {
-    estado.innerHTML = `<option value="posible-salida">Posible pase &lt; 9.6</option>`;
-    estado.value = "posible-salida";
-    estado.disabled = true;
-  } else if (estado) {
-    const prev = estado.value;
-    estado.disabled = false;
-    estado.innerHTML = `
+    const estado = document.getElementById("fltEstado");
+    if (estado && errorOnly) {
+      if (estado.value !== "rojo" || estado.options.length !== 1) {
+        estado.innerHTML = `<option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>`;
+        estado.value = "rojo";
+      }
+      estado.disabled = true;
+    } else if (estado && warnOnly) {
+      if (estado.value !== "aviso" || estado.options.length !== 1) {
+        estado.innerHTML = `<option value="aviso">Horas extras &gt; 9.6</option>`;
+        estado.value = "aviso";
+      }
+      estado.disabled = true;
+    } else if (estado && paseOnly) {
+      if (estado.value !== "posible-salida" || estado.options.length !== 1) {
+        estado.innerHTML = `<option value="posible-salida">Posible pase &lt; 9.6</option>`;
+        estado.value = "posible-salida";
+      }
+      estado.disabled = true;
+    } else if (estado) {
+      const prev = estado.value;
+      const wantHtml = `
       <option value="">Estado horas</option>
       <option value="ok">OK = 9.6</option>
       <option value="posible-salida">Posible pase &lt; 9.6</option>
-      <option value="aviso">Extra 10.1 / 10.6 / 11.1</option>
+      <option value="aviso">Horas extras &gt; 9.6</option>
       <option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>
     `;
-    if (["", "ok", "posible-salida", "aviso", "rojo"].includes(prev)) estado.value = prev;
-    else estado.value = "";
+      if (estado.disabled || estado.options.length !== 5) {
+        estado.disabled = false;
+        estado.innerHTML = wantHtml;
+      }
+      if (["", "ok", "posible-salida", "aviso", "rojo"].includes(prev)) estado.value = prev;
+      else estado.value = "";
+      estado.disabled = false;
+    }
+    syncTareoFilterHasValue();
+  } finally {
+    fillingTareoFilters -= 1;
   }
-  syncTareoFilterHasValue();
 }
 
 function syncTareoFilterHasValue() {
@@ -681,12 +745,39 @@ export function countTotalErrors(rows) {
   ).length;
 }
 
+/** Día con extra: suma > 9.6 (10.1 / 10.6 / 11.1 / 11.6 / 12 u otro extra ≤ 12). */
+export function isAdvertenciaDay(row) {
+  if (!row) return false;
+  if (row.status === "aviso") return true;
+  if ((row.flags || []).includes("aviso")) return true;
+  const hourKey = "Suma de Horas Pago";
+  const flag = row.dayFlags?.[hourKey];
+  if (flag === "aviso" || flag === "aviso-hora") return true;
+  const sum = rowSumaHoras(row);
+  if (Number.isFinite(sum) && sum > 9.6 + 0.02 && sum <= 12.02) return true;
+  return false;
+}
+
 export function countTotalWarnings(rows) {
-  return collapseToDayRows(rows || []).filter((r) => r.status === "aviso").length;
+  return collapseToDayRows(rows || []).filter(isAdvertenciaDay).length;
+}
+
+/** Día con corte / posible pase: status, flag o suma < 9.6 h. */
+export function isPosibleSalidaDay(row) {
+  if (!row) return false;
+  if (row.status === "posible-salida") return true;
+  if ((row.flags || []).includes("posible-salida")) return true;
+  const hourKey = "Suma de Horas Pago";
+  if (row.dayFlags?.[hourKey] === "posible-salida") return true;
+  const sum = Number(
+    row.sumaHorasPago ?? row.totalDia ?? row.horas ?? row.hoursByDay?.[hourKey]
+  );
+  if (Number.isFinite(sum) && sum > 0 && sum < 9.6 - 0.02) return true;
+  return false;
 }
 
 export function countTotalPosibleSalidas(rows) {
-  return collapseToDayRows(rows || []).filter((r) => r.status === "posible-salida").length;
+  return collapseToDayRows(rows || []).filter(isPosibleSalidaDay).length;
 }
 
 export function countTotalDuplicados(rows) {
@@ -774,7 +865,15 @@ export function filterRows(rows, filters) {
       }
     }
     if (filters.actividad && String(row.actividad || "").trim() !== filters.actividad) return false;
-    if (filters.estado && row.status !== filters.estado) return false;
+    if (filters.estado) {
+      if (filters.estado === "posible-salida") {
+        if (!isPosibleSalidaDay(row)) return false;
+      } else if (filters.estado === "aviso") {
+        if (!isAdvertenciaDay(row)) return false;
+      } else if (row.status !== filters.estado) {
+        return false;
+      }
+    }
     if (filters.soloDuplicados && !(row.flags || []).includes("duplicado")) return false;
     if (filters.tipo) {
       const bucket = (row.tipoBucket || row.sessionTipo || "").toLowerCase();

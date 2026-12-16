@@ -530,7 +530,7 @@
                         <option value="">Estado horas</option>
                         <option value="ok">OK = 9.6</option>
                         <option value="posible-salida">Posible pase &lt; 9.6</option>
-                        <option value="aviso">Extra 10.1 / 10.6 / 11.1</option>
+                        <option value="aviso">Horas extras &gt; 9.6</option>
                         <option value="rojo">Error &gt; 12</option>
                       </select>
                     </label>
@@ -549,9 +549,9 @@
 
                     <div class="warn-focus" id="warnFocusBar" aria-live="polite">
                       <span class="focus-chip__dot" aria-hidden="true"></span>
-                      <span class="warn-focus__count" id="warnFocusCount">0 advertencias</span>
+                      <span class="warn-focus__count" id="warnFocusCount">0 horas extras</span>
                       <div class="warn-focus__btns">
-                        <button type="button" class="btn btn--warn-soft btn--sm" id="btnVerAvisos" title="Solo registros en advertencia">Ver</button>
+                        <button type="button" class="btn btn--warn-soft btn--sm" id="btnVerAvisos" title="Solo registros con horas extras (&gt; 9.6)">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarAvisos" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -917,7 +917,7 @@
             <div class="verif">
               <div class="verif-progress" aria-label="Avance de carga">
                 <div class="verif-progress__top">
-                  <span class="verif-progress__label">Asistencia + CAS (+ Almuerzo · Jarras)</span>
+                    <span class="verif-progress__label">Asistencia + CAS o Jarras (+ Almuerzo)</span>
                 </div>
                 <div class="mod-card-bar mod-card-bar--lg" aria-hidden="true">
                   <span id="verifProgressFill" data-bar-pct="0" style="width: 0%"></span>
@@ -1021,7 +1021,7 @@
                   <button type="button" class="btn btn--ghost" id="btnVerifCaptura" disabled title="Captura la pestaña activa">
                     Tomar imagen
                   </button>
-                  <button type="button" class="btn btn--primary" id="btnVerifCorrer" disabled>
+                  <button type="button" class="btn btn--primary" id="btnVerifCorrer" disabled title="Sube Asistencia + CAS, o Asistencia + Jarras">
                     Verificar
                   </button>
                 </div>
@@ -1924,10 +1924,10 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script type="module" src="js/shell.js?v=20261208verif1"></script>
-    <script type="module" src="js/validacion-app.js?v=20261209pase1"></script>
+    <script type="module" src="js/validacion-app.js?v=20261216extra2"></script>
     <script type="module" src="js/distribucion-app.js?v=20261208doble1"></script>
     <script type="module" src="js/reporte-trabajadores-app.js?v=20260921ok1"></script>
-    <script type="module" src="js/verificacion-app.js?v=20261210jar2"></script>
+    <script type="module" src="js/verificacion-app.js?v=20261216jar1"></script>
     <script type="module" src="js/jarras-app.js?v=20260921ok1"></script>
     <script src="js/unificacion-jarras-app.js?v=20260921ok1"></script>
     <script src="js/inicio-app.js?v=20260908prod1"></script>

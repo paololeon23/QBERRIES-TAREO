@@ -1,7 +1,7 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
-import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261208area1";
-import { validateDataset } from "./validacion-rules.js?v=20261209pase1";
+import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261216extra2";
+import { validateDataset } from "./validacion-rules.js?v=20261216extra2";
 import {
   isFillingTareoFilters,
   populateFilters,
@@ -13,7 +13,9 @@ import {
   resetPager,
   countTotalErrors,
   countTotalWarnings,
+  isAdvertenciaDay,
   countTotalPosibleSalidas,
+  isPosibleSalidaDay,
   countTotalDuplicados,
   clearAllFilterControls,
   getActividadFilterState,
@@ -24,7 +26,7 @@ import {
   syncActividadFilterButton,
   matchVariedadFilter,
   setLoteVariedadResolver
-} from "./validacion-table.js?v=20261209pase1";
+} from "./validacion-table.js?v=20261216extra2";
 import { actividadHorarioKey } from "./horarios-cosecha.js?v=20261207estiba0730";
 import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20261206sup1";
 import {
@@ -120,7 +122,7 @@ const KPI_HELP = {
       </ul>`
   },
   extra: {
-    title: "Extra / advertencia ≤ 12",
+    title: "Horas extras > 9.6",
     tone: "warn",
     html: `
       <p>Extras exactos sobre 9.6: <strong>10.1</strong> (+0.5 h), <strong>10.6</strong> (+1 h), <strong>11.1</strong> (+1.5 h). Tope <strong>12</strong>.</p>
@@ -187,7 +189,7 @@ function renderKpis(rows) {
     kpiCard("scaner", "Scaner", k.scaner),
     kpiCard("cosecha", "Cosecha", k.cosecha),
     kpiCard("error", "Error ≠ exacto", k.rojo, "danger"),
-    kpiCard("extra", "Advertencia ≤12", k.aviso, "warn"),
+    kpiCard("extra", "Horas extras >9.6", k.aviso, "warn"),
     kpiCard("pase", "Posible pase <9.6", k.posibleSalida || 0, "pase")
   ].join("");
 }
@@ -386,16 +388,15 @@ function uniqueSortedDates(rows) {
 let fillingFechaSelect = false;
 
 function buildKpisFromRows(rows) {
-  // Solo se trabaja con COSTO DE COSECHA para los KPI de actividad
   const costoRows = rows.filter((r) => r.esCostoCosecha);
 
   const supervisores = countSupervisoresCosto(rows);
   const scaner = countScanerCosto(rows);
   const cosecha = countCosechaCosto(rows);
 
-  // Error / Extra por persona-día (suma de turnos), solo COSTO DE COSECHA
+  // Persona-día (todas las actividades): cortes < 9.6 siempre cuentan como posible salida
   const dayStatus = new Map();
-  costoRows.forEach((row) => {
+  rows.forEach((row) => {
     const key = `${row.documento}|${row.fecha || ""}|${row.macroPartida || ""}`;
     if (!dayStatus.has(key)) dayStatus.set(key, row.status);
   });
@@ -408,9 +409,9 @@ function buildKpisFromRows(rows) {
     cosecha,
     rojo: [...dayStatus.values()].filter((s) => s === "rojo").length,
     aviso: [...dayStatus.values()].filter((s) => s === "aviso").length,
-    posibleSalida: [...dayStatus.values()].filter((s) => s === "posible-salida").length,
+    posibleSalida: countTotalPosibleSalidas(rows),
     duplicados: new Set(
-      costoRows
+      rows
         .filter((r) => (r.flags || []).includes("duplicado"))
         .map((r) => r.documento)
         .filter(Boolean)
@@ -491,10 +492,10 @@ function syncFilterTips(filteredCount) {
         : f.estado === "posible-salida"
           ? `Mostrando posibles pases (suma < 9.6). ${living}.`
           : f.estado === "aviso"
-            ? `Mostrando advertencias (exacto 10.1 / 10.6 / 12). ${living}.`
+            ? `Mostrando horas extras (suma > 9.6). ${living}.`
             : f.estado === "rojo"
               ? `Mostrando errores (suma > 12 u horario incompleto). ${living}.`
-              : `Filtra OK, Posible pase, Advertencia o Error. Ahora ves ${living}.`
+              : `Filtra OK, Posible pase, Horas extras o Error. Ahora ves ${living}.`
     ],
     [
       "fltSearch",
@@ -678,7 +679,7 @@ function syncWarnFocusUi(totalWarnings) {
 
   if (countEl) {
     countEl.textContent =
-      totalWarnings === 1 ? "1 advertencia" : `${totalWarnings} advertencias`;
+      totalWarnings === 1 ? "1 hora extra" : `${totalWarnings} horas extras`;
   }
   bar?.classList.toggle("is-active", state.warnFocusMode);
   bar?.classList.toggle("has-warnings", totalWarnings > 0);
@@ -806,9 +807,10 @@ function exitErrorFocusMode({ restoreSaved = true } = {}) {
 
 function enterWarnFocusMode() {
   if (!state.validated) return;
-  const total = countTotalWarnings(getScopedRows());
+  const allRows = state.validated.rows || [];
+  const total = countTotalWarnings(allRows);
   if (!total) {
-    window.alert("No hay registros con advertencia en el filtro actual.");
+    window.alert("No hay horas extras (suma > 9.6) en el tareo.");
     return;
   }
   if (state.errorFocusMode) exitErrorFocusMode({ restoreSaved: false });
@@ -817,11 +819,34 @@ function enterWarnFocusMode() {
   state.savedFiltersBeforeWarnFocus = readFilters();
   state.warnFocusMode = true;
   populateFilters(state, { warnOnly: true });
-  applyFiltersObject({
-    ...state.savedFiltersBeforeWarnFocus,
-    estado: "aviso"
+
+  const dayWarn = collapseToDayRows(allRows).filter(isAdvertenciaDay);
+  const { available } = getActividadFilterState();
+  const warnKeys = new Set(
+    dayWarn.map((r) => actividadHorarioKey(r.actividad)).filter(Boolean)
+  );
+  const hasBlank = dayWarn.some((r) => !String(r.actividad || "").trim());
+  const selected = available.filter((opt) => {
+    if (opt === "(Sin actividad)") return hasBlank;
+    return warnKeys.has(actividadHorarioKey(opt));
   });
-  lockEstadoFilter("aviso", "Advertencia ≤ 12");
+  const acts =
+    selected.length >= warnKeys.size && selected.length ? selected : available.slice();
+  setSelectedActividades(acts);
+
+  applyFiltersObject({
+    supervisor: "",
+    fundo: "",
+    fecha: "",
+    variedad: "",
+    macro: "",
+    actividad: "",
+    estado: "aviso",
+    tipo: "",
+    search: "",
+    actividades: acts
+  });
+  lockEstadoFilter("aviso", "Horas extras &gt; 9.6");
   refreshView();
 }
 
@@ -837,9 +862,10 @@ function exitWarnFocusMode({ restoreSaved = true } = {}) {
 
 function enterPaseFocusMode() {
   if (!state.validated) return;
-  const total = countTotalPosibleSalidas(getScopedRows());
+  const allRows = state.validated.rows || [];
+  const total = countTotalPosibleSalidas(allRows);
   if (!total) {
-    window.alert("No hay posibles pases de salida (< 9.6 h) en el filtro actual.");
+    window.alert("No hay posibles pases / cortes (suma < 9.6 h) en el tareo.");
     return;
   }
   if (state.errorFocusMode) exitErrorFocusMode({ restoreSaved: false });
@@ -849,32 +875,37 @@ function enterPaseFocusMode() {
   state.paseFocusMode = true;
   populateFilters(state, { paseOnly: true });
 
-  // Incluir todas las actividades que aparecen en posibles salidas
-  // (Documento · Trabajador · Actividad · Suma de Horas Pago)
-  const paseRows = (state.validated.rows || []).filter(
-    (r) => r.status === "posible-salida"
-  );
+  // Todos los cortes < 9.6: sin filtro fundo/supervisor/actividad (si no, salen 2 de 4)
+  const dayPases = collapseToDayRows(allRows).filter(isPosibleSalidaDay);
   const { available } = getActividadFilterState();
   const paseKeys = new Set(
-    paseRows
-      .map((r) => actividadHorarioKey(r.actividad))
-      .filter(Boolean)
+    dayPases.map((r) => actividadHorarioKey(r.actividad)).filter(Boolean)
   );
-  const hasBlank = paseRows.some((r) => !String(r.actividad || "").trim());
+  const hasBlank = dayPases.some((r) => !String(r.actividad || "").trim());
   const selected = available.filter((opt) => {
     if (opt === "(Sin actividad)") return hasBlank;
     return paseKeys.has(actividadHorarioKey(opt));
   });
-  if (selected.length) setSelectedActividades(selected);
+  // Si faltan actividades en el multi-select, usar todas las disponibles
+  const acts =
+    selected.length >= paseKeys.size && selected.length
+      ? selected
+      : available.slice();
+  setSelectedActividades(acts);
 
   applyFiltersObject({
-    ...state.savedFiltersBeforePaseFocus,
+    supervisor: "",
+    fundo: "",
+    fecha: "",
+    variedad: "",
+    macro: "",
+    actividad: "",
     estado: "posible-salida",
-    actividades: selected.length
-      ? selected
-      : state.savedFiltersBeforePaseFocus.actividades
+    tipo: "",
+    search: "",
+    actividades: acts
   });
-  lockEstadoFilter("posible-salida", "Posible pase &lt; 9.6");
+  lockEstadoFilter("posible-salida", "Posible pase / corte &lt; 9.6");
   refreshView();
 }
 
@@ -934,45 +965,30 @@ function restoreAllFilters() {
   refreshView();
 }
 
-function refreshView({ keepPage = false } = {}) {
-  if (!state.validated || fillingFechaSelect || isFillingTareoFilters()) return;
+let refreshBusy = false;
+let refreshQueued = null;
+
+function refreshView(opts = {}) {
+  // Evita parpadeo: populateFilters dispara change → refresh en bucle
+  if (!state.validated || fillingFechaSelect || isFillingTareoFilters() || refreshBusy) {
+    if (state.validated && !fillingFechaSelect) refreshQueued = opts;
+    return;
+  }
+  refreshBusy = true;
+  try {
+    refreshViewNow(opts);
+  } finally {
+    refreshBusy = false;
+    if (refreshQueued) {
+      const next = refreshQueued;
+      refreshQueued = null;
+      window.setTimeout(() => refreshView(next), 0);
+    }
+  }
+}
+
+function refreshViewNow({ keepPage = false } = {}) {
   if (!keepPage) resetPager();
-
-  if (state.errorFocusMode) {
-    const estado = $("fltEstado");
-    if (estado) {
-      if (estado.value !== "rojo") {
-        estado.disabled = false;
-        estado.innerHTML = `<option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>`;
-        estado.value = "rojo";
-        estado.disabled = true;
-      }
-    }
-  }
-
-  if (state.warnFocusMode) {
-    const estado = $("fltEstado");
-    if (estado) {
-      if (estado.value !== "aviso") {
-        estado.disabled = false;
-        estado.innerHTML = `<option value="aviso">Advertencia ≤ 12</option>`;
-        estado.value = "aviso";
-        estado.disabled = true;
-      }
-    }
-  }
-
-  if (state.paseFocusMode) {
-    const estado = $("fltEstado");
-    if (estado) {
-      if (estado.value !== "posible-salida") {
-        estado.disabled = false;
-        estado.innerHTML = `<option value="posible-salida">Posible pase &lt; 9.6</option>`;
-        estado.value = "posible-salida";
-        estado.disabled = true;
-      }
-    }
-  }
 
   populateFilters(state, {
     errorOnly: state.errorFocusMode,
@@ -983,12 +999,14 @@ function refreshView({ keepPage = false } = {}) {
 
   const filters = readFilters();
   if (state.dupFocusMode) filters.soloDuplicados = true;
-  /* En foco de errores, no restringir por actividad (coincide con el contador). */
-  if (state.errorFocusMode) filters.actividades = undefined;
+  /* En foco de errores / pases / extras, no restringir por actividad. */
+  if (state.errorFocusMode || state.paseFocusMode || state.warnFocusMode) {
+    filters.actividades = undefined;
+  }
 
   let filtered = filterRows(state.validated.rows, filters);
 
-  /* Si el filtro de las 9 deja 0 filas pero hay data, ampliar a todas las actividades del Excel. */
+  /* Si el filtro deja 0 filas pero hay data, abrir todas las actividades. */
   if (
     !filtered.length &&
     state.validated.rows.length &&
@@ -999,15 +1017,23 @@ function refreshView({ keepPage = false } = {}) {
     Array.isArray(filters.actividades) &&
     filters.actividades.length > 0
   ) {
-    const scoped = getScopedRows(filters);
-    if (scoped.length) {
-      const { available } = getActividadFilterState();
-      if (available.length) {
-        setSelectedActividades(available);
-        filters.actividades = [...available];
-        filtered = filterRows(state.validated.rows, filters);
-      }
+    const { available } = getActividadFilterState();
+    if (available.length) {
+      setSelectedActividades(available);
+      filters.actividades = [...available];
+      filtered = filterRows(state.validated.rows, filters);
     }
+  }
+
+  /* Último recurso: si aún vacío, mostrar todo el tareo. */
+  if (
+    !filtered.length &&
+    state.validated.rows.length &&
+    !state.paseFocusMode &&
+    !state.errorFocusMode &&
+    !state.warnFocusMode
+  ) {
+    filtered = state.validated.rows.slice();
   }
 
   const scoped = getScopedRows(filters);
@@ -1016,8 +1042,8 @@ function refreshView({ keepPage = false } = {}) {
   renderTable(state, filtered, { expandDuplicates: state.dupFocusMode });
   syncFilterTips(filtered.length);
   syncErrorFocusUi(countTotalErrors(scoped));
-  syncWarnFocusUi(countTotalWarnings(scoped));
-  syncPaseFocusUi(countTotalPosibleSalidas(scoped));
+  syncWarnFocusUi(countTotalWarnings(state.validated?.rows || scoped));
+  syncPaseFocusUi(countTotalPosibleSalidas(state.validated?.rows || scoped));
   syncDupFocusUi(countTotalDuplicados(scoped));
   renderModulosCosechaIfOpen();
   renderLotesHoyIfOpen();
@@ -3075,10 +3101,7 @@ function downloadXlsxExcel({ filename, sheetName, headers, rows }) {
 function resolveSumaFlag(row, total) {
   const hourKey = state.parsed?.dayLabels?.[0] || "Suma de Horas Pago";
   const fromFlags = row.dayFlags?.[hourKey];
-  if (fromFlags && fromFlags !== "ok") return fromFlags;
-
-  if (!row.esCostoCosecha) return fromFlags || "ok";
-
+  if (fromFlags && fromFlags !== "ok" && fromFlags !== "na") return fromFlags;
   return classifyDayHours(total).flag;
 }
 
@@ -3359,6 +3382,9 @@ function downloadHallazgosExcel() {
   (f.overBase || []).forEach((i) =>
     add(`Extra ${i.extra || ""}`.trim(), i, i.day || "Suma de Horas Pago", i.hours, "warn")
   );
+  (f.posibleSalida || []).forEach((i) =>
+    add("Corte / posible salida", i, i.actividad || i.day || "Suma de Horas Pago", i.hours, "warn")
+  );
 
   downloadXlsxExcel({
     filename: `QBerries_Hallazgos_${stamp}.xlsx`,
@@ -3492,6 +3518,10 @@ function bindUpload() {
 }
 
 function bindUi() {
+  const onFilterChange = () => {
+    if (fillingFechaSelect || isFillingTareoFilters() || refreshBusy) return;
+    refreshView();
+  };
   [
     "fltSupervisor",
     "fltFundo",
@@ -3500,8 +3530,7 @@ function bindUi() {
     "fltEstado",
     "fltTipoLote"
   ].forEach((id) => {
-    $(id)?.addEventListener("input", refreshView);
-    $(id)?.addEventListener("change", refreshView);
+    $(id)?.addEventListener("change", onFilterChange);
   });
 
   // Búsqueda: debounce para no re-renderizar en cada tecla
