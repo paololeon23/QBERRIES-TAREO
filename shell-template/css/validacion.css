@@ -1546,7 +1546,7 @@ table.data-table.data-table--excel {
   width: min(900px, 96vw);
 }
 
-.lote-focus {
+.fatal-focus {
   display: inline-flex;
   flex-direction: row;
   flex-wrap: nowrap;
@@ -1562,26 +1562,36 @@ table.data-table.data-table--excel {
   margin: 0;
   padding: 0 0.35rem 0 0.75rem;
   border-radius: 999px;
-  border: 1px solid #c5d9ef;
-  background: linear-gradient(180deg, #f7fafc 0%, #eef4fb 100%);
+  border: 1px solid #f0c2c2;
+  background: linear-gradient(180deg, #fff8f8 0%, #fdeeee 100%);
   box-sizing: border-box;
   overflow: hidden;
   box-shadow: none;
+  opacity: 0.55;
 }
 
-.lote-focus .focus-chip__dot {
-  background: #2563eb;
+.fatal-focus.has-fatales {
+  opacity: 1;
 }
 
-.lote-focus__label {
+.fatal-focus.is-active {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.fatal-focus .focus-chip__dot {
+  background: #dc2626;
+}
+
+.fatal-focus__count {
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: #1e3a5f;
+  color: #991b1b;
   white-space: nowrap;
 }
 
-.lote-focus__btns {
+.fatal-focus__btns {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -1589,10 +1599,10 @@ table.data-table.data-table--excel {
   flex-shrink: 0;
   margin-left: 0.1rem;
   padding-left: 0.35rem;
-  border-left: 1px solid rgba(37, 99, 235, 0.14);
+  border-left: 1px solid rgba(220, 38, 38, 0.16);
 }
 
-.lote-focus .btn {
+.fatal-focus .btn {
   height: 1.75rem;
   min-height: 1.75rem;
   padding: 0 0.65rem;
@@ -1605,17 +1615,22 @@ table.data-table.data-table--excel {
   box-shadow: none;
 }
 
-.btn--lote-soft {
-  border: 1px solid #93c5fd;
-  background: #dbeafe;
-  color: #1e40af;
+.btn--fatal-soft {
+  border: 1px solid #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
   font-weight: 700;
 }
 
-.btn--lote-soft:hover:not(:disabled) {
-  background: #bfdbfe;
-  border-color: #3b82f6;
-  color: #1e3a8a;
+.btn--fatal-soft:hover:not(:disabled) {
+  background: #fecaca;
+  border-color: #ef4444;
+  color: #7f1d1d;
+}
+
+.btn--fatal-soft:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .modal__dialog--lotes {

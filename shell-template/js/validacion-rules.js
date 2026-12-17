@@ -1,6 +1,6 @@
 /** Motor de reglas: valida suma del día (turnos) solo en COSTO DE COSECHA. */
 
-import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261216extra2";
+import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261217focus1";
 import {
   countSupervisoresCosto,
   isSupervisorSoloHorasEquipo,
@@ -9,7 +9,11 @@ import {
   isActividadSupervisorCosechaKpi,
   normNombreKpi
 } from "./validacion-kpi.js?v=20261206sup1";
-import { getHorariosCosecha, isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261207estiba0730";
+import {
+  getHorariosCosecha,
+  isActividadHorarioNuevo,
+  shouldValidateClockHorario
+} from "./horarios-cosecha.js?v=20261217focus1";
 
 /**
  * Horarios COSTO DE COSECHA (ver horarios-cosecha.js):
@@ -161,8 +165,10 @@ export function validateDataset(parsed) {
     if (group.length <= 1) return;
     group.forEach((row, idx) => {
       if (!row.flags.includes("duplicado")) row.flags.push("duplicado");
+      if (!row.flags.includes("rojo")) row.flags.push("rojo");
+      row.status = "rojo";
       const excelRef = row.excelRow ? ` fila Excel ${row.excelRow}` : "";
-      row.tipDuplicado = `Duplicado ${idx + 1} de ${group.length}${excelRef}: mismo DNI + fecha + hora inicio ${
+      row.tipDuplicado = `Error · duplicado ${idx + 1} de ${group.length}${excelRef}: mismo DNI + fecha + hora inicio ${
         row.horaInicioTexto || ""
       }. Fin: ${row.horaFinTexto || "—"}. Revisar registro doble.`;
     });
@@ -176,6 +182,7 @@ export function validateDataset(parsed) {
       excelRows: group.map((r) => r.excelRow).filter(Boolean),
       macroPartida: group[0].macroPartida || "",
       supervisor: group[0].supervisor,
+      fundo: group[0].fundo || "",
       rowIndex: group[0].rowIndex
     });
   });
@@ -285,8 +292,11 @@ export function validateDataset(parsed) {
     }
   });
 
-  // Horarios (solo COSTO DE COSECHA)
+  // Horarios: COSTO DE COSECHA (07:30/18:06) · SANIDAD/PLANTACION (06:30/17:06)
   dayGroups.forEach((group) => {
+    const sample0 = group[0];
+    if (!shouldValidateClockHorario(sample0)) return;
+
     const ordered = group
       .slice()
       .sort((a, b) => (a.horaInicioMin ?? 9999) - (b.horaInicioMin ?? 9999));
@@ -306,7 +316,11 @@ export function validateDataset(parsed) {
     const second = uniqueStarts[1];
     const cutCount = uniqueStarts.length;
     const sample = first || ordered[0];
-    const hz = getHorariosCosecha(sample?.fundo, sample?.actividad);
+    const hz = getHorariosCosecha({
+      fundo: sample?.fundo,
+      actividad: sample?.actividad,
+      macroPartida: sample?.macroPartida
+    });
     const hardProblems = [];
     const softProblems = [];
 
@@ -684,28 +698,35 @@ export function validateDataset(parsed) {
       if (!row.tipActividad) row.tipActividad = "";
     }
 
-    // Documento vacío con Código Trabajador (= Documento) → error
-    // DNI/Código con nombre vacío o "NO VERIFICADO" → error
+    // DNI / Documento vacío → siempre error (todas las actividades / fundos)
+    // Código Trabajador rellena Documento, pero la celda Documento vacía sigue siendo error.
     const codigoOk = String(row.codigoTrabajador || "").trim();
     const docCellOk = String(row.documentoCell || "").trim();
     const docOk = String(row.documento || "").trim(); // ya con fallback al código
     const trabOk = !isNombreTrabajadorVacio(row.trabajador);
-    const docVacio = Boolean(row.documentoVacio) || (Boolean(codigoOk || docOk) && !docCellOk);
+    const docVacio =
+      Boolean(row.documentoVacio) ||
+      !docCellOk ||
+      !docOk;
 
-    if (row.esCostoCosecha && docVacio && (codigoOk || docOk)) {
+    if (docVacio) {
+      row.documentoVacio = true;
       row.dayFlags.documento = "rojo";
-      row.tipDocumento = codigoOk
-        ? `Error: Documento vacío. Código Trabajador ${codigoOk} actúa como Documento.`
-        : "Error: Documento vacío.";
+      row.tipDocumento = !docOk && !codigoOk
+        ? "Error: DNI / Documento vacío."
+        : codigoOk && !docCellOk
+          ? `Error: Documento vacío. Código Trabajador ${codigoOk} actúa como Documento.`
+          : "Error: DNI / Documento vacío.";
       if (!row.flags.includes("rojo")) row.flags.push("rojo");
       if (!row.flags.includes("sin-documento")) row.flags.push("sin-documento");
       findings.documentoVacio.push({
-        documento: docOk,
+        documento: docOk || "(vacío)",
         codigoTrabajador: codigoOk,
         trabajador: row.trabajador || "",
         supervisor: row.supervisor,
         macroPartida: row.macroPartida,
         actividad: row.actividad || "",
+        fundo: row.fundo || "",
         fecha: row.fecha || "",
         rowIndex: row.rowIndex
       });
@@ -714,7 +735,7 @@ export function validateDataset(parsed) {
       if (!row.tipDocumento) row.tipDocumento = "";
     }
 
-    if (row.esCostoCosecha && docOk && !trabOk) {
+    if (docOk && !trabOk) {
       row.dayFlags.trabajador = "rojo";
       const nombreRaw = String(row.trabajador || "").trim();
       row.tipTrabajador = nombreRaw
@@ -744,6 +765,7 @@ export function validateDataset(parsed) {
       row.flags.includes("ceco") ||
       row.flags.includes("sin-documento") ||
       row.flags.includes("sin-trabajador") ||
+      row.flags.includes("duplicado") ||
       row.flags.includes("actividad-invalida") ||
       row.flags.includes("equipo-incompleto");
     const sumH = Number(row.sumaHorasPago ?? row.totalDia ?? row.horas);
@@ -766,17 +788,11 @@ export function validateDataset(parsed) {
         row.dayFlags[HOURS_LABEL] = row.dayFlags[HOURS_LABEL] || "aviso";
       }
     }
-    if (esPaseCorte && !hardBlock) {
-      row.status = "posible-salida";
-    } else if (esExtra && !hardBlock) {
-      row.status = "aviso";
-    } else if (row.flags.includes("rojo")) {
+    if (hardBlock || row.flags.includes("rojo") || row.flags.includes("duplicado")) {
       row.status = "rojo";
-    } else if (row.flags.includes("aviso")) {
-      row.status = "aviso";
     } else if (esPaseCorte) {
       row.status = "posible-salida";
-    } else if (esExtra) {
+    } else if (esExtra || row.flags.includes("aviso")) {
       row.status = "aviso";
     } else {
       row.status = "ok";

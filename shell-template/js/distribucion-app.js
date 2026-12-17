@@ -5,7 +5,7 @@ import {
   getHorariosCosecha,
   isActividadHorarioNuevo,
   horarioResumenHint
-} from "./horarios-cosecha.js?v=20261207estiba0730";
+} from "./horarios-cosecha.js?v=20261217hora1";
 import {
   classifyDayHours,
   matchExactHourStep,

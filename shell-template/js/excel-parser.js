@@ -877,7 +877,8 @@ export function parseExcelBuffer(buffer, fileName = "archivo.xlsx") {
     const documentoCell = formatDni(readSheetCell(sheet, r, mapping.documento));
     // Código Trabajador = Documento: si Documento viene vacío, usar el código
     const documento = documentoCell || codigoTrabajador;
-    const documentoVacio = Boolean(codigoTrabajador || documentoCell) && !documentoCell;
+    // Celda Documento vacía (aunque haya código) o sin DNI/código → error
+    const documentoVacio = !documentoCell || !documento;
     const trabajador = cleanText(readSheetCell(sheet, r, mapping.trabajador));
     const horaInicioDisplay = readSheetCell(sheet, r, mapping.horaInicio, true);
     const horaFinDisplay = readSheetCell(sheet, r, mapping.horaFin, true);

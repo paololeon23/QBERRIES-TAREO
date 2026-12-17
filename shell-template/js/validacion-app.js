@@ -1,7 +1,7 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
-import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261216extra2";
-import { validateDataset } from "./validacion-rules.js?v=20261216extra2";
+import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261217focus1";
+import { validateDataset } from "./validacion-rules.js?v=20261217focus1";
 import {
   isFillingTareoFilters,
   populateFilters,
@@ -13,10 +13,9 @@ import {
   resetPager,
   countTotalErrors,
   countTotalWarnings,
-  isAdvertenciaDay,
   countTotalPosibleSalidas,
-  isPosibleSalidaDay,
   countTotalDuplicados,
+  countTotalFatales,
   clearAllFilterControls,
   getActividadFilterState,
   setSelectedActividades,
@@ -26,8 +25,7 @@ import {
   syncActividadFilterButton,
   matchVariedadFilter,
   setLoteVariedadResolver
-} from "./validacion-table.js?v=20261216extra2";
-import { actividadHorarioKey } from "./horarios-cosecha.js?v=20261207estiba0730";
+} from "./validacion-table.js?v=20261217focus1";
 import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20261206sup1";
 import {
   openResumenModal,
@@ -45,7 +43,10 @@ import {
   esFilaSupervisorTitular,
   collectCosechadoresUnicosKeys
 } from "./validacion-resumen.js?v=20261206sup1";
-import { isActividadHorarioNuevo } from "./horarios-cosecha.js?v=20261207estiba0730";
+import {
+  isActividadHorarioNuevo,
+  horarioHintForActividad
+} from "./horarios-cosecha.js?v=20261217focus1";
 import { getCurrentRoute } from "./shell.js";
 
 const HISTORY_KEY = "qb-validacion-history";
@@ -60,10 +61,12 @@ const state = {
   warnFocusMode: false,
   paseFocusMode: false,
   dupFocusMode: false,
+  fatalFocusMode: false,
   savedFiltersBeforeErrorFocus: null,
   savedFiltersBeforeWarnFocus: null,
   savedFiltersBeforePaseFocus: null,
-  savedFiltersBeforeDupFocus: null
+  savedFiltersBeforeDupFocus: null,
+  savedFiltersBeforeFatalFocus: null
 };
 
 function $(id) {
@@ -534,18 +537,19 @@ function renderTareoActFilterList() {
   const filtered = q
     ? available.filter((a) => a.toLowerCase().includes(q))
     : available;
-  const draftSet = new Set(tareoActModal.draft);
+  const draftSet = new Set(tareoActModal.draft.map((a) => String(a)));
 
   if (!filtered.length) {
     list.innerHTML = `<p class="rt-filter-modal__empty">Sin coincidencias</p>`;
   } else {
     list.innerHTML = filtered
-      .map((a) => {
+      .map((a, idx) => {
         const safe = escapeActHtml(a);
-        const isOn = draftSet.has(a);
-        const horario = "07:30→12:00 / 13:00→18:06";
-        return `<label class="rt-filter-modal__option${isOn ? " is-checked" : ""}">
-        <input type="checkbox" class="rt-filter-modal__check" value="${safe}" ${isOn ? "checked" : ""} />
+        const encoded = encodeURIComponent(a);
+        const isOn = draftSet.has(String(a));
+        const horario = horarioHintForActividad(a);
+        return `<label class="rt-filter-modal__option${isOn ? " is-checked" : ""}" data-act-idx="${idx}">
+        <input type="checkbox" class="rt-filter-modal__check" data-act="${encoded}" ${isOn ? "checked" : ""} />
         <span class="rt-filter-modal__box" aria-hidden="true">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
         </span>
@@ -579,7 +583,11 @@ function closeTareoActFilterModal() {
 }
 
 function bindTareoActFilterUi() {
-  $("btnFltActividad")?.addEventListener("click", () => openTareoActFilterModal());
+  $("btnFltActividad")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openTareoActFilterModal();
+  });
   $("btnCloseTareoActFilter")?.addEventListener("click", closeTareoActFilterModal);
   $("btnTareoActCancel")?.addEventListener("click", closeTareoActFilterModal);
   document.querySelectorAll('[data-close-modal="tareo-act"]').forEach((el) => {
@@ -593,7 +601,10 @@ function bindTareoActFilterUi() {
 
   $("btnTareoActDefault")?.addEventListener("click", () => {
     const { available } = getActividadFilterState();
-    tareoActModal.draft = defaultSelectedActividades(available);
+    tareoActModal.draft = defaultSelectedActividades(
+      available,
+      state.validated?.rows || []
+    );
     renderTareoActFilterList();
   });
   $("btnTareoActAll")?.addEventListener("click", () => {
@@ -608,8 +619,14 @@ function bindTareoActFilterUi() {
   $("tareoActFilterList")?.addEventListener("change", (e) => {
     const input = e.target;
     if (!(input instanceof HTMLInputElement) || !input.classList.contains("rt-filter-modal__check")) return;
-    const value = input.value;
-    const set = new Set(tareoActModal.draft);
+    let value = "";
+    try {
+      value = decodeURIComponent(input.dataset.act || "");
+    } catch {
+      value = input.dataset.act || "";
+    }
+    if (!value) return;
+    const set = new Set(tareoActModal.draft.map(String));
     if (input.checked) set.add(value);
     else set.delete(value);
     tareoActModal.draft = [...set];
@@ -621,9 +638,59 @@ function bindTareoActFilterUi() {
     }
   });
 
-  $("btnTareoActApply")?.addEventListener("click", () => {
-    setSelectedActividades(tareoActModal.draft);
+  $("btnTareoActApply")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const applied = setSelectedActividades([...tareoActModal.draft]);
     closeTareoActFilterModal();
+
+    /* Actualizar filtros guardados del foco Ver */
+    const patchSaved = (bag) => {
+      if (bag) bag.actividades = [...applied];
+    };
+    patchSaved(state.savedFiltersBeforeErrorFocus);
+    patchSaved(state.savedFiltersBeforeWarnFocus);
+    patchSaved(state.savedFiltersBeforePaseFocus);
+    patchSaved(state.savedFiltersBeforeDupFocus);
+    patchSaved(state.savedFiltersBeforeFatalFocus);
+
+    const scoped = getScopedRows();
+    let leaveFocus = false;
+    if (state.errorFocusMode && !countTotalErrors(scoped)) {
+      state.errorFocusMode = false;
+      state.savedFiltersBeforeErrorFocus = null;
+      leaveFocus = true;
+    } else if (state.warnFocusMode && !countTotalWarnings(scoped)) {
+      state.warnFocusMode = false;
+      state.savedFiltersBeforeWarnFocus = null;
+      leaveFocus = true;
+    } else if (state.paseFocusMode && !countTotalPosibleSalidas(scoped)) {
+      state.paseFocusMode = false;
+      state.savedFiltersBeforePaseFocus = null;
+      leaveFocus = true;
+    } else if (state.dupFocusMode && !countTotalDuplicados(scoped)) {
+      state.dupFocusMode = false;
+      state.savedFiltersBeforeDupFocus = null;
+      leaveFocus = true;
+    } else if (state.fatalFocusMode && !countTotalFatales(scoped)) {
+      state.fatalFocusMode = false;
+      state.savedFiltersBeforeFatalFocus = null;
+      leaveFocus = true;
+    }
+    if (leaveFocus) {
+      const estado = $("fltEstado");
+      if (estado) {
+        estado.disabled = false;
+        estado.innerHTML = `
+      <option value="">Estado horas</option>
+      <option value="ok">OK = 9.6</option>
+      <option value="posible-salida">Posible pase &lt; 9.6</option>
+      <option value="aviso">Horas extras &gt; 9.6</option>
+      <option value="rojo">Errores (DNI · dup · &gt;12)</option>`;
+        estado.value = "";
+      }
+    }
+    syncActividadFilterButton();
     refreshView();
   });
 }
@@ -730,6 +797,26 @@ function syncDupFocusUi(totalDups) {
   btnBack?.classList.toggle("is-hidden", !state.dupFocusMode);
 }
 
+function syncFatalFocusUi(totalFatales) {
+  const countEl = $("fatalFocusCount");
+  const bar = $("fatalFocusBar");
+  const btnVer = $("btnVerFatales");
+  const btnBack = $("btnRegresarFatales");
+
+  if (countEl) {
+    countEl.textContent =
+      totalFatales === 1 ? "1 error fatal" : `${totalFatales} errores fatales`;
+  }
+  bar?.classList.toggle("is-active", state.fatalFocusMode);
+  bar?.classList.toggle("has-fatales", totalFatales > 0);
+
+  if (btnVer) {
+    btnVer.classList.toggle("is-hidden", state.fatalFocusMode);
+    btnVer.disabled = totalFatales === 0;
+  }
+  btnBack?.classList.toggle("is-hidden", !state.fatalFocusMode);
+}
+
 function getScopeFilters(base = null, { ignoreActividades = false } = {}) {
   const f = base || readFilters();
   return {
@@ -748,15 +835,17 @@ function getScopeFilters(base = null, { ignoreActividades = false } = {}) {
     estado: "",
     tipo: f.tipo || "",
     search: f.search || "",
-    soloDuplicados: false
+    soloDuplicados: false,
+    soloFatales: false
   };
 }
 
 /**
- * Alcance para contadores (errores/avisos): fundo/supervisor/búsqueda.
- * Ignora filtro de actividades para no ocultar actividades no permitidas.
+ * Alcance para contadores (errores / horas extras / pases / duplicados):
+ * respeta fundo · supervisor · variedad · fecha · actividades del modal
+ * (Predeterminadas / selección actual).
  */
-function getScopedRows(baseFilters = null, opts = { ignoreActividades: true }) {
+function getScopedRows(baseFilters = null, opts = { ignoreActividades: false }) {
   if (!state.validated) return [];
   return filterRows(state.validated.rows, getScopeFilters(baseFilters, opts));
 }
@@ -770,28 +859,58 @@ function lockEstadoFilter(value, labelHtml) {
   estado.disabled = true;
 }
 
+/** Desbloquea Estado sin tocar Actividad / Fundo / Supervisor. */
+function unlockEstadoFilter(keepValue = "") {
+  const estado = $("fltEstado");
+  if (!estado) return;
+  const prev = keepValue || (!estado.disabled ? estado.value : "");
+  estado.disabled = false;
+  estado.innerHTML = `
+      <option value="">Estado horas</option>
+      <option value="ok">OK = 9.6</option>
+      <option value="posible-salida">Posible pase &lt; 9.6</option>
+      <option value="aviso">Horas extras &gt; 9.6</option>
+      <option value="rojo">Errores (DNI · dup · &gt;12)</option>`;
+  if (["", "ok", "posible-salida", "aviso", "rojo"].includes(prev)) estado.value = prev;
+  else estado.value = "";
+}
+
+/**
+ * Al cambiar de Ver errores ↔ duplicados, etc.:
+ * no llamar clearAllFilterControls (eso volvía a Predeterminadas).
+ */
+function softClearFocusFlags() {
+  state.errorFocusMode = false;
+  state.warnFocusMode = false;
+  state.paseFocusMode = false;
+  state.dupFocusMode = false;
+  state.fatalFocusMode = false;
+  state.savedFiltersBeforeErrorFocus = null;
+  state.savedFiltersBeforeWarnFocus = null;
+  state.savedFiltersBeforePaseFocus = null;
+  state.savedFiltersBeforeDupFocus = null;
+  state.savedFiltersBeforeFatalFocus = null;
+  unlockEstadoFilter("");
+}
+
 function enterErrorFocusMode() {
   if (!state.validated) return;
-  const total = countTotalErrors(getScopedRows());
+  const current = readFilters();
+  const scoped = getScopedRows(current);
+  const total = countTotalErrors(scoped);
   if (!total) {
-    window.alert("No hay registros con error en el filtro actual.");
+    window.alert("No hay registros con error en el filtro actual (actividad / fundo).");
     return;
   }
-  if (state.warnFocusMode) exitWarnFocusMode({ restoreSaved: false });
-  if (state.paseFocusMode) exitPaseFocusMode({ restoreSaved: false });
-  if (state.dupFocusMode) exitDupFocusMode({ restoreSaved: false });
-  state.savedFiltersBeforeErrorFocus = readFilters();
+  softClearFocusFlags();
+  state.savedFiltersBeforeErrorFocus = current;
   state.errorFocusMode = true;
   populateFilters(state, { errorOnly: true });
-  /* Errores: no ocultar por filtro de las 9 actividades (p. ej. sin actividad / no permitida) */
-  const { available } = getActividadFilterState();
-  setSelectedActividades(available);
   applyFiltersObject({
-    ...state.savedFiltersBeforeErrorFocus,
-    actividades: available,
+    ...current,
     estado: "rojo"
   });
-  lockEstadoFilter("rojo", "Error &gt; 12");
+  lockEstadoFilter("rojo", "Errores (DNI · dup · &gt;12 · cruce)");
   refreshView();
 }
 
@@ -800,51 +919,28 @@ function exitErrorFocusMode({ restoreSaved = true } = {}) {
   state.errorFocusMode = false;
   state.savedFiltersBeforeErrorFocus = null;
   populateFilters(state, { errorOnly: false });
+  unlockEstadoFilter(restoreSaved && saved ? saved.estado || "" : "");
   if (restoreSaved && saved) applyFiltersObject(saved);
-  else clearAllFilterControls();
+  /* restoreSaved:false = cambio a otro Ver: conservar Todas / fundo */
   refreshView();
 }
 
 function enterWarnFocusMode() {
   if (!state.validated) return;
-  const allRows = state.validated.rows || [];
-  const total = countTotalWarnings(allRows);
+  const current = readFilters();
+  const scoped = getScopedRows(current);
+  const total = countTotalWarnings(scoped);
   if (!total) {
-    window.alert("No hay horas extras (suma > 9.6) en el tareo.");
+    window.alert("No hay horas extras (suma > 9.6) en el filtro actual (actividad / fundo).");
     return;
   }
-  if (state.errorFocusMode) exitErrorFocusMode({ restoreSaved: false });
-  if (state.paseFocusMode) exitPaseFocusMode({ restoreSaved: false });
-  if (state.dupFocusMode) exitDupFocusMode({ restoreSaved: false });
-  state.savedFiltersBeforeWarnFocus = readFilters();
+  softClearFocusFlags();
+  state.savedFiltersBeforeWarnFocus = current;
   state.warnFocusMode = true;
   populateFilters(state, { warnOnly: true });
-
-  const dayWarn = collapseToDayRows(allRows).filter(isAdvertenciaDay);
-  const { available } = getActividadFilterState();
-  const warnKeys = new Set(
-    dayWarn.map((r) => actividadHorarioKey(r.actividad)).filter(Boolean)
-  );
-  const hasBlank = dayWarn.some((r) => !String(r.actividad || "").trim());
-  const selected = available.filter((opt) => {
-    if (opt === "(Sin actividad)") return hasBlank;
-    return warnKeys.has(actividadHorarioKey(opt));
-  });
-  const acts =
-    selected.length >= warnKeys.size && selected.length ? selected : available.slice();
-  setSelectedActividades(acts);
-
   applyFiltersObject({
-    supervisor: "",
-    fundo: "",
-    fecha: "",
-    variedad: "",
-    macro: "",
-    actividad: "",
-    estado: "aviso",
-    tipo: "",
-    search: "",
-    actividades: acts
+    ...current,
+    estado: "aviso"
   });
   lockEstadoFilter("aviso", "Horas extras &gt; 9.6");
   refreshView();
@@ -855,55 +951,27 @@ function exitWarnFocusMode({ restoreSaved = true } = {}) {
   state.warnFocusMode = false;
   state.savedFiltersBeforeWarnFocus = null;
   populateFilters(state, { errorOnly: false, warnOnly: false, paseOnly: false, dupOnly: false });
+  unlockEstadoFilter(restoreSaved && saved ? saved.estado || "" : "");
   if (restoreSaved && saved) applyFiltersObject(saved);
-  else clearAllFilterControls();
   refreshView();
 }
 
 function enterPaseFocusMode() {
   if (!state.validated) return;
-  const allRows = state.validated.rows || [];
-  const total = countTotalPosibleSalidas(allRows);
+  const current = readFilters();
+  const scoped = getScopedRows(current);
+  const total = countTotalPosibleSalidas(scoped);
   if (!total) {
-    window.alert("No hay posibles pases / cortes (suma < 9.6 h) en el tareo.");
+    window.alert("No hay posibles salidas (suma < 9.6 h) en el filtro actual (actividad / fundo).");
     return;
   }
-  if (state.errorFocusMode) exitErrorFocusMode({ restoreSaved: false });
-  if (state.warnFocusMode) exitWarnFocusMode({ restoreSaved: false });
-  if (state.dupFocusMode) exitDupFocusMode({ restoreSaved: false });
-  state.savedFiltersBeforePaseFocus = readFilters();
+  softClearFocusFlags();
+  state.savedFiltersBeforePaseFocus = current;
   state.paseFocusMode = true;
   populateFilters(state, { paseOnly: true });
-
-  // Todos los cortes < 9.6: sin filtro fundo/supervisor/actividad (si no, salen 2 de 4)
-  const dayPases = collapseToDayRows(allRows).filter(isPosibleSalidaDay);
-  const { available } = getActividadFilterState();
-  const paseKeys = new Set(
-    dayPases.map((r) => actividadHorarioKey(r.actividad)).filter(Boolean)
-  );
-  const hasBlank = dayPases.some((r) => !String(r.actividad || "").trim());
-  const selected = available.filter((opt) => {
-    if (opt === "(Sin actividad)") return hasBlank;
-    return paseKeys.has(actividadHorarioKey(opt));
-  });
-  // Si faltan actividades en el multi-select, usar todas las disponibles
-  const acts =
-    selected.length >= paseKeys.size && selected.length
-      ? selected
-      : available.slice();
-  setSelectedActividades(acts);
-
   applyFiltersObject({
-    supervisor: "",
-    fundo: "",
-    fecha: "",
-    variedad: "",
-    macro: "",
-    actividad: "",
-    estado: "posible-salida",
-    tipo: "",
-    search: "",
-    actividades: acts
+    ...current,
+    estado: "posible-salida"
   });
   lockEstadoFilter("posible-salida", "Posible pase / corte &lt; 9.6");
   refreshView();
@@ -914,30 +982,25 @@ function exitPaseFocusMode({ restoreSaved = true } = {}) {
   state.paseFocusMode = false;
   state.savedFiltersBeforePaseFocus = null;
   populateFilters(state, { errorOnly: false, warnOnly: false, paseOnly: false, dupOnly: false });
+  unlockEstadoFilter(restoreSaved && saved ? saved.estado || "" : "");
   if (restoreSaved && saved) applyFiltersObject(saved);
-  else clearAllFilterControls();
   refreshView();
 }
 
 function enterDupFocusMode() {
   if (!state.validated) return;
-  const total = countTotalDuplicados(getScopedRows());
+  const current = readFilters();
+  const scoped = getScopedRows(current);
+  const total = countTotalDuplicados(scoped);
   if (!total) {
-    window.alert("No hay turnos duplicados en el filtro actual.");
+    window.alert("No hay turnos duplicados en el filtro actual (actividad / fundo LICAPA…).");
     return;
   }
-  if (state.errorFocusMode) exitErrorFocusMode({ restoreSaved: false });
-  if (state.warnFocusMode) exitWarnFocusMode({ restoreSaved: false });
-  if (state.paseFocusMode) exitPaseFocusMode({ restoreSaved: false });
-  state.savedFiltersBeforeDupFocus = readFilters();
+  softClearFocusFlags();
+  state.savedFiltersBeforeDupFocus = current;
   state.dupFocusMode = true;
   populateFilters(state, { dupOnly: true });
-  const { available } = getActividadFilterState();
-  setSelectedActividades(available);
-  applyFiltersObject({
-    ...state.savedFiltersBeforeDupFocus,
-    actividades: available
-  });
+  applyFiltersObject({ ...current });
   refreshView();
 }
 
@@ -946,8 +1009,37 @@ function exitDupFocusMode({ restoreSaved = true } = {}) {
   state.dupFocusMode = false;
   state.savedFiltersBeforeDupFocus = null;
   populateFilters(state, { errorOnly: false, warnOnly: false, paseOnly: false, dupOnly: false });
+  unlockEstadoFilter(restoreSaved && saved ? saved.estado || "" : "");
   if (restoreSaved && saved) applyFiltersObject(saved);
-  else clearAllFilterControls();
+  refreshView();
+}
+
+function enterFatalFocusMode() {
+  if (!state.validated) return;
+  const current = readFilters();
+  const scoped = getScopedRows(current);
+  const total = countTotalFatales(scoped);
+  if (!total) {
+    window.alert("No hay errores fatales (DNI sin nombre de trabajador) en el filtro actual.");
+    return;
+  }
+  softClearFocusFlags();
+  state.savedFiltersBeforeFatalFocus = current;
+  state.fatalFocusMode = true;
+  applyFiltersObject({
+    ...current,
+    estado: ""
+  });
+  refreshView();
+}
+
+function exitFatalFocusMode({ restoreSaved = true } = {}) {
+  const saved = state.savedFiltersBeforeFatalFocus;
+  state.fatalFocusMode = false;
+  state.savedFiltersBeforeFatalFocus = null;
+  populateFilters(state, { errorOnly: false, warnOnly: false, paseOnly: false, dupOnly: false });
+  unlockEstadoFilter(restoreSaved && saved ? saved.estado || "" : "");
+  if (restoreSaved && saved) applyFiltersObject(saved);
   refreshView();
 }
 
@@ -956,10 +1048,12 @@ function restoreAllFilters() {
   state.warnFocusMode = false;
   state.paseFocusMode = false;
   state.dupFocusMode = false;
+  state.fatalFocusMode = false;
   state.savedFiltersBeforeErrorFocus = null;
   state.savedFiltersBeforeWarnFocus = null;
   state.savedFiltersBeforePaseFocus = null;
   state.savedFiltersBeforeDupFocus = null;
+  state.savedFiltersBeforeFatalFocus = null;
   populateFilters(state, { errorOnly: false, warnOnly: false, paseOnly: false, dupOnly: false });
   clearAllFilterControls();
   refreshView();
@@ -999,42 +1093,11 @@ function refreshViewNow({ keepPage = false } = {}) {
 
   const filters = readFilters();
   if (state.dupFocusMode) filters.soloDuplicados = true;
-  /* En foco de errores / pases / extras, no restringir por actividad. */
-  if (state.errorFocusMode || state.paseFocusMode || state.warnFocusMode) {
-    filters.actividades = undefined;
-  }
+  if (state.fatalFocusMode) filters.soloFatales = true;
+  /* Foco Ver: respeta Predeterminadas / fundo del modal rt-filter */
 
   let filtered = filterRows(state.validated.rows, filters);
-
-  /* Si el filtro deja 0 filas pero hay data, abrir todas las actividades. */
-  if (
-    !filtered.length &&
-    state.validated.rows.length &&
-    !state.errorFocusMode &&
-    !state.warnFocusMode &&
-    !state.paseFocusMode &&
-    !state.dupFocusMode &&
-    Array.isArray(filters.actividades) &&
-    filters.actividades.length > 0
-  ) {
-    const { available } = getActividadFilterState();
-    if (available.length) {
-      setSelectedActividades(available);
-      filters.actividades = [...available];
-      filtered = filterRows(state.validated.rows, filters);
-    }
-  }
-
-  /* Último recurso: si aún vacío, mostrar todo el tareo. */
-  if (
-    !filtered.length &&
-    state.validated.rows.length &&
-    !state.paseFocusMode &&
-    !state.errorFocusMode &&
-    !state.warnFocusMode
-  ) {
-    filtered = state.validated.rows.slice();
-  }
+  /* No ampliar Predeterminadas / fundo: si el filtro deja 0, la tabla queda vacía. */
 
   const scoped = getScopedRows(filters);
   renderFechaMeta(state.validated.rows);
@@ -1042,11 +1105,11 @@ function refreshViewNow({ keepPage = false } = {}) {
   renderTable(state, filtered, { expandDuplicates: state.dupFocusMode });
   syncFilterTips(filtered.length);
   syncErrorFocusUi(countTotalErrors(scoped));
-  syncWarnFocusUi(countTotalWarnings(state.validated?.rows || scoped));
-  syncPaseFocusUi(countTotalPosibleSalidas(state.validated?.rows || scoped));
+  syncWarnFocusUi(countTotalWarnings(scoped));
+  syncPaseFocusUi(countTotalPosibleSalidas(scoped));
   syncDupFocusUi(countTotalDuplicados(scoped));
+  syncFatalFocusUi(countTotalFatales(scoped));
   renderModulosCosechaIfOpen();
-  renderLotesHoyIfOpen();
 }
 
 function normExactToken(value) {
@@ -3443,10 +3506,12 @@ async function handleFile(file) {
     state.warnFocusMode = false;
     state.paseFocusMode = false;
     state.dupFocusMode = false;
+    state.fatalFocusMode = false;
     state.savedFiltersBeforeErrorFocus = null;
     state.savedFiltersBeforeWarnFocus = null;
     state.savedFiltersBeforePaseFocus = null;
     state.savedFiltersBeforeDupFocus = null;
+    state.savedFiltersBeforeFatalFocus = null;
     state.validated = validateDataset(parsed);
 
     $("uploadZone")?.classList.add("is-hidden");
@@ -3578,10 +3643,12 @@ function bindUi() {
     state.warnFocusMode = false;
     state.paseFocusMode = false;
     state.dupFocusMode = false;
+    state.fatalFocusMode = false;
     state.savedFiltersBeforeErrorFocus = null;
     state.savedFiltersBeforeWarnFocus = null;
     state.savedFiltersBeforePaseFocus = null;
     state.savedFiltersBeforeDupFocus = null;
+    state.savedFiltersBeforeFatalFocus = null;
     resetPlanillasFaltantesState();
     resetActividadFilterState();
     closeResumenModal();
@@ -3613,6 +3680,8 @@ function bindUi() {
   $("btnRegresarPases")?.addEventListener("click", () => exitPaseFocusMode({ restoreSaved: true }));
   $("btnVerDups")?.addEventListener("click", () => enterDupFocusMode());
   $("btnRegresarDups")?.addEventListener("click", () => exitDupFocusMode({ restoreSaved: true }));
+  $("btnVerFatales")?.addEventListener("click", () => enterFatalFocusMode());
+  $("btnRegresarFatales")?.addEventListener("click", () => exitFatalFocusMode({ restoreSaved: true }));
   $("btnRestaurarTodo")?.addEventListener("click", () => restoreAllFilters());
 
   $("btnModulosCosecha")?.addEventListener("click", () => openModulosCosechaModal());
@@ -3622,18 +3691,6 @@ function bindUi() {
   $("btnExportModulosCosecha")?.addEventListener("click", exportModulosCosechaExcel);
   document.querySelectorAll('[data-close-modal="modulos-cosecha"]').forEach((el) => {
     el.addEventListener("click", closeModulosCosechaModal);
-  });
-
-  $("btnLotesHoy")?.addEventListener("click", () => openLotesHoyModal());
-  $("btnCloseLotesHoy")?.addEventListener("click", closeLotesHoyModal);
-  $("btnCloseLotesHoy2")?.addEventListener("click", closeLotesHoyModal);
-  $("btnExportLotesHoy")?.addEventListener("click", exportLotesHoyExcel);
-  $("lotesHoySearch")?.addEventListener("input", (e) => {
-    lotesHoyUiState.search = e.target?.value || "";
-    renderLotesHoyCards();
-  });
-  document.querySelectorAll('[data-close-modal="lotes-hoy"]').forEach((el) => {
-    el.addEventListener("click", closeLotesHoyModal);
   });
 
   $("btnCloseSuccessModal")?.addEventListener("click", hideSuccessModal);

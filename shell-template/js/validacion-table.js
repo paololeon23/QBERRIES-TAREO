@@ -6,14 +6,14 @@ import {
   HOURS_LABEL,
   HOUR_BASE,
   isNombreTrabajadorVacio
-} from "./excel-parser.js?v=20261216extra2";
+} from "./excel-parser.js?v=20261217focus1";
 import {
   ACTIVIDADES_HORARIO_NUEVO,
   isActividadHorarioNuevo,
   matchActividadHorarioNuevoLabel,
   normActividadHorario,
   actividadHorarioKey
-} from "./horarios-cosecha.js?v=20261207estiba0730";
+} from "./horarios-cosecha.js?v=20261217focus1";
 
 const ACT_SIN_ACTIVIDAD = "(Sin actividad)";
 
@@ -41,6 +41,11 @@ function fillSelect(select, values, blankLabel, opts = {}) {
   if (!nextVal && current && opts.keepByNorm) {
     const hit = list.find((v) => normVariedad(v) === normVariedad(current));
     if (hit) nextVal = hit;
+  }
+  /* No borrar fundo/supervisor activo aunque el foco (errores) no lo liste aún */
+  if (!nextVal && current && opts.keepValue) {
+    if (!list.includes(current)) list.unshift(current);
+    nextVal = current;
   }
   const nextSig = `${blankLabel}\u0001${list.join("\u0001")}\u0001${nextVal}`;
   const curSig = `${select.options[0]?.textContent || ""}\u0001${[...select.options]
@@ -209,6 +214,7 @@ export function defaultSelectedActividades(available, rows = []) {
       list.find((a) => actividadHorarioKey(a) === actividadHorarioKey(label));
     if (found && !picked.includes(found)) picked.push(found);
   });
+  /* Incluir “(Sin actividad)” para DNI vacío / filas sin actividad */
   if (list.includes(ACT_SIN_ACTIVIDAD) && !picked.includes(ACT_SIN_ACTIVIDAD)) {
     picked.push(ACT_SIN_ACTIVIDAD);
   }
@@ -238,13 +244,35 @@ export function getActividadFilterState() {
 }
 
 export function setSelectedActividades(selected) {
-  const avail = new Set(actividadFilterState.available.map((a) => actividadHorarioKey(a)));
-  actividadFilterState.selected = (selected || []).filter((a) =>
-    a === ACT_SIN_ACTIVIDAD
-      ? actividadFilterState.available.includes(ACT_SIN_ACTIVIDAD)
-      : avail.has(actividadHorarioKey(a))
-  );
+  const byKey = new Map();
+  actividadFilterState.available.forEach((a) => {
+    byKey.set(actividadHorarioKey(a), a);
+    byKey.set(String(a), a);
+  });
+  const out = [];
+  const seen = new Set();
+  (selected || []).forEach((raw) => {
+    const s = String(raw || "").trim();
+    if (!s) return;
+    if (s === ACT_SIN_ACTIVIDAD) {
+      if (
+        actividadFilterState.available.includes(ACT_SIN_ACTIVIDAD) &&
+        !seen.has(ACT_SIN_ACTIVIDAD)
+      ) {
+        seen.add(ACT_SIN_ACTIVIDAD);
+        out.push(ACT_SIN_ACTIVIDAD);
+      }
+      return;
+    }
+    const hit = byKey.get(s) || byKey.get(actividadHorarioKey(s));
+    if (!hit || seen.has(hit)) return;
+    seen.add(hit);
+    out.push(hit);
+  });
+  actividadFilterState.selected = out;
+  actividadFilterState.initialized = true;
   syncActividadFilterButton();
+  return out;
 }
 
 export function resetActividadFilterState() {
@@ -611,7 +639,14 @@ export function populateFilters(state, options = {}) {
     const dupOnly = Boolean(options.dupOnly);
     const allRows = state?.validated?.rows || [];
     const rows = errorOnly
-      ? allRows.filter((r) => r.status === "rojo")
+      ? allRows.filter(
+          (r) =>
+            r.status === "rojo" ||
+            Boolean(r.documentoVacio) ||
+            (r.flags || []).includes("rojo") ||
+            (r.flags || []).includes("sin-documento") ||
+            (r.flags || []).includes("duplicado")
+        )
         : warnOnly
           ? allRows.filter((r) => isAdvertenciaDay(r))
           : paseOnly
@@ -645,14 +680,16 @@ export function populateFilters(state, options = {}) {
       [...new Set(linked.map((r) => r.supervisor).filter(Boolean))].sort((a, b) =>
         a.localeCompare(b, "es")
       ),
-      "Supervisor"
+      "Supervisor",
+      { keepValue: true }
     );
     fillSelect(
       document.getElementById("fltFundo"),
       [...new Set(byVariedad.map((r) => r.fundo).filter(Boolean))].sort((a, b) =>
         a.localeCompare(b, "es")
       ),
-      "Fundo"
+      "Fundo",
+      { keepValue: true }
     );
     const variedadesOpts = uniqueVariedadLabels([
       ...byFundo.map((r) => rowVariedad(r)),
@@ -672,7 +709,7 @@ export function populateFilters(state, options = {}) {
     const estado = document.getElementById("fltEstado");
     if (estado && errorOnly) {
       if (estado.value !== "rojo" || estado.options.length !== 1) {
-        estado.innerHTML = `<option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>`;
+        estado.innerHTML = `<option value="rojo">Errores (DNI · dup · cruce · &gt;12)</option>`;
         estado.value = "rojo";
       }
       estado.disabled = true;
@@ -695,7 +732,7 @@ export function populateFilters(state, options = {}) {
       <option value="ok">OK = 9.6</option>
       <option value="posible-salida">Posible pase &lt; 9.6</option>
       <option value="aviso">Horas extras &gt; 9.6</option>
-      <option value="rojo">Errores (cruce · CECO · horario · &gt;12)</option>
+      <option value="rojo">Errores (DNI · dup · cruce · &gt;12)</option>
     `;
       if (estado.disabled || estado.options.length !== 5) {
         estado.disabled = false;
@@ -735,13 +772,17 @@ export function readFilters() {
 }
 
 export function countTotalErrors(rows) {
-  // Total persona-día en error (cruce, CECO, horario, >12, etc.)
+  // Total persona-día en error (cruce, CECO, horario, >12, DNI vacío, duplicado…)
   return collapseToDayRows(rows || []).filter(
     (r) =>
       r.status === "rojo" ||
       Boolean(r.tipCruce) ||
+      Boolean(r.tipDocumento) ||
+      Boolean(r.documentoVacio) ||
       (r.flags || []).includes("rojo") ||
-      (r.flags || []).includes("cruce")
+      (r.flags || []).includes("cruce") ||
+      (r.flags || []).includes("sin-documento") ||
+      (r.flags || []).includes("duplicado")
   ).length;
 }
 
@@ -786,6 +827,24 @@ export function countTotalDuplicados(rows) {
     (rows || [])
       .filter((r) => (r.flags || []).includes("duplicado"))
       .map((r) => String(r.documento || "").trim())
+      .filter(Boolean)
+  ).size;
+}
+
+/** Error fatal: DNI/código con nombre de trabajador vacío o “NO VERIFICADO”. */
+export function isFatalSinNombre(row) {
+  if (!row) return false;
+  if ((row.flags || []).includes("sin-trabajador")) return true;
+  if (row.dayFlags?.trabajador === "rojo") return true;
+  if (row.tipTrabajador) return true;
+  return false;
+}
+
+export function countTotalFatales(rows) {
+  return new Set(
+    (rows || [])
+      .filter(isFatalSinNombre)
+      .map((r) => String(r.documento || r.codigoTrabajador || "").trim() || `row:${r.excelRow || r.rowIndex || ""}`)
       .filter(Boolean)
   ).size;
 }
@@ -870,11 +929,22 @@ export function filterRows(rows, filters) {
         if (!isPosibleSalidaDay(row)) return false;
       } else if (filters.estado === "aviso") {
         if (!isAdvertenciaDay(row)) return false;
+      } else if (filters.estado === "rojo") {
+        const isErr =
+          row.status === "rojo" ||
+          Boolean(row.documentoVacio) ||
+          Boolean(row.tipDocumento) ||
+          (row.flags || []).includes("rojo") ||
+          (row.flags || []).includes("sin-documento") ||
+          (row.flags || []).includes("duplicado") ||
+          (row.flags || []).includes("cruce");
+        if (!isErr) return false;
       } else if (row.status !== filters.estado) {
         return false;
       }
     }
     if (filters.soloDuplicados && !(row.flags || []).includes("duplicado")) return false;
+    if (filters.soloFatales && !isFatalSinNombre(row)) return false;
     if (filters.tipo) {
       const bucket = (row.tipoBucket || row.sessionTipo || "").toLowerCase();
       if (bucket !== filters.tipo) return false;

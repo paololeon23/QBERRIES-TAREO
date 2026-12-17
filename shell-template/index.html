@@ -49,7 +49,7 @@
     <link rel="stylesheet" href="css/sidebar.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/topbar.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/shell-brand.css?v=20261206ui1" />
-    <link rel="stylesheet" href="css/validacion.css?v=20261207w1" />
+    <link rel="stylesheet" href="css/validacion.css?v=20261217hora1" />
     <link rel="stylesheet" href="css/pases.css?v=20261208formal1" />
     <link rel="stylesheet" href="css/reporte-trabajadores.css?v=20261206ui1" />
     <link rel="stylesheet" href="css/produccion.css?v=20261208nocump2" />
@@ -520,9 +520,9 @@
                       <select id="fltVariedad" title="Variedad" aria-label="Variedad"><option value="">Variedad</option></select>
                     </label>
                     <label class="field field--actividad">
-                      <button type="button" class="rt-filter-btn tareo-act-btn" id="btnFltActividad" title="Actividad" aria-label="Actividad" data-placeholder="Actividad…">
+                      <button type="button" class="rt-filter-btn tareo-act-btn" id="btnFltActividad" title="Filtrar actividades (Predeterminadas / Todas)" aria-label="Actividad" data-placeholder="Actividad…">
                         <span class="rt-filter-btn__text" id="btnFltActividadText">Actividad…</span>
-                        <span class="rt-filter-btn__icon" aria-hidden="true">?</span>
+                        <span class="rt-filter-btn__icon" aria-hidden="true">▾</span>
                       </button>
                     </label>
                     <label class="field field--estado">
@@ -531,7 +531,7 @@
                         <option value="ok">OK = 9.6</option>
                         <option value="posible-salida">Posible pase &lt; 9.6</option>
                         <option value="aviso">Horas extras &gt; 9.6</option>
-                        <option value="rojo">Error &gt; 12</option>
+                        <option value="rojo">Errores (DNI · dup · &gt;12)</option>
                       </select>
                     </label>
                   </div>
@@ -541,7 +541,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="error-focus__count" id="errorFocusCount">0 errores</span>
                       <div class="error-focus__btns">
-                        <button type="button" class="btn btn--danger-soft btn--sm" id="btnVerErrores" title="Solo registros en rojo">Ver</button>
+                        <button type="button" class="btn btn--danger-soft btn--sm" id="btnVerErrores" title="Errores del filtro actual (actividad / fundo)">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarErrores" title="Volver a filtros previos">Atrás</button>
                         <button type="button" class="btn btn--ghost btn--sm" id="btnRestaurarTodo" title="Limpiar todos los filtros">Reset</button>
                       </div>
@@ -551,7 +551,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="warn-focus__count" id="warnFocusCount">0 horas extras</span>
                       <div class="warn-focus__btns">
-                        <button type="button" class="btn btn--warn-soft btn--sm" id="btnVerAvisos" title="Solo registros con horas extras (&gt; 9.6)">Ver</button>
+                        <button type="button" class="btn btn--warn-soft btn--sm" id="btnVerAvisos" title="Horas extras del filtro actual (actividad / fundo)">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarAvisos" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -560,7 +560,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="pase-focus__count" id="paseFocusCount">0 posibles salidas</span>
                       <div class="pase-focus__btns">
-                        <button type="button" class="btn btn--pase-soft btn--sm" id="btnVerPases" title="Solo registros con suma menor a 9.6 h">Ver</button>
+                        <button type="button" class="btn btn--pase-soft btn--sm" id="btnVerPases" title="Posibles salidas del filtro actual (actividad / fundo)">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarPases" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -569,7 +569,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="dup-focus__count" id="dupFocusCount">0 duplicados</span>
                       <div class="dup-focus__btns">
-                        <button type="button" class="btn btn--dup-soft btn--sm" id="btnVerDups" title="Solo turnos duplicados (mismo DNI + fecha + hora inicio)">Ver</button>
+                        <button type="button" class="btn btn--dup-soft btn--sm" id="btnVerDups" title="Duplicados del filtro actual (LICAPA · II · III · IV + actividad)">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarDups" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -584,13 +584,14 @@
                       </div>
                     </div>
 
-                    <div class="lote-focus" id="loteFocusBar">
+                    <div class="fatal-focus" id="fatalFocusBar" aria-live="polite">
                       <span class="focus-chip__dot" aria-hidden="true"></span>
-                      <span class="lote-focus__label">Lotes</span>
-                      <div class="lote-focus__btns">
-                        <button type="button" class="btn btn--lote-soft btn--sm" id="btnLotesHoy" title="Lotes del tareo con supervisor · cosecha · escanear · calidad (respeta filtro Fundo)">
-                          Hoy
+                      <span class="fatal-focus__count" id="fatalFocusCount">0 errores fatales</span>
+                      <div class="fatal-focus__btns">
+                        <button type="button" class="btn btn--fatal-soft btn--sm" id="btnVerFatales" title="DNI / código sin nombre de trabajador">
+                          Ver
                         </button>
+                        <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarFatales" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
                   </div>
@@ -1924,7 +1925,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script type="module" src="js/shell.js?v=20261208verif1"></script>
-    <script type="module" src="js/validacion-app.js?v=20261216extra2"></script>
+    <script type="module" src="js/validacion-app.js?v=20261217focus1"></script>
     <script type="module" src="js/distribucion-app.js?v=20261208doble1"></script>
     <script type="module" src="js/reporte-trabajadores-app.js?v=20260921ok1"></script>
     <script type="module" src="js/verificacion-app.js?v=20261216jar1"></script>
