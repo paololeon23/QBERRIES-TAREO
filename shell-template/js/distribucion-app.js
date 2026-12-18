@@ -5,7 +5,7 @@ import {
   getHorariosCosecha,
   isActividadHorarioNuevo,
   horarioResumenHint
-} from "./horarios-cosecha.js?v=20261217hora1";
+} from "./horarios-cosecha.js?v=20261218todos0630";
 import {
   classifyDayHours,
   matchExactHourStep,
@@ -483,7 +483,11 @@ function buildObservacionCorta(item, { ok = false } = {}) {
 }
 
 function isDirectoTurn(row) {
-  const hz = getHorariosCosecha(row?.fundo, row?.actividad);
+  const hz = getHorariosCosecha({
+    fundo: row?.fundo,
+    actividad: row?.actividad,
+    macroPartida: row?.macroPartida
+  });
   if (row.horaInicioMin == null || row.horaFinMin == null) return false;
   return row.horaInicioMin === hz.firstStartMin && row.horaFinMin === hz.directEndMin;
 }

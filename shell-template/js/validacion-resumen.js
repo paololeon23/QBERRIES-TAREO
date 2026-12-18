@@ -5,7 +5,7 @@ import {
   getHorariosCosecha,
   horarioMananaLabel,
   horarioTardeLabel
-} from "./horarios-cosecha.js?v=20261207estiba0730";
+} from "./horarios-cosecha.js?v=20261218todos0630";
 import {
   countCosechaCosto,
   countAuxiliarCalidad,
@@ -116,7 +116,11 @@ function getDayTurnPairs(row) {
 
 /** 1.er corte válido según fundo/actividad. */
 function dayRowTieneBloqueManana(row) {
-  const hz = getHorariosCosecha(row?.fundo, row?.actividad);
+  const hz = getHorariosCosecha({
+    fundo: row?.fundo,
+    actividad: row?.actividad,
+    macroPartida: row?.macroPartida
+  });
   return getDayTurnPairs(row).some(
     ({ ini, fin }) =>
       ini != null &&
@@ -129,7 +133,11 @@ function dayRowTieneBloqueManana(row) {
 
 /** 2.º corte válido según fundo/actividad. */
 function dayRowTieneBloqueTarde(row) {
-  const hz = getHorariosCosecha(row?.fundo, row?.actividad);
+  const hz = getHorariosCosecha({
+    fundo: row?.fundo,
+    actividad: row?.actividad,
+    macroPartida: row?.macroPartida
+  });
   return getDayTurnPairs(row).some(
     ({ ini, fin }) =>
       ini != null &&
@@ -141,7 +149,11 @@ function dayRowTieneBloqueTarde(row) {
 
 /** Persona-día con jornada completa según fundo/actividad (mañana+tarde o directo ≥ 9.6 h). */
 function dayRowCerroPlanilla(row) {
-  const hz = getHorariosCosecha(row?.fundo, row?.actividad);
+  const hz = getHorariosCosecha({
+    fundo: row?.fundo,
+    actividad: row?.actividad,
+    macroPartida: row?.macroPartida
+  });
   const pairs = getDayTurnPairs(row);
   const iniMins = pairs.map((p) => p.ini).filter((m) => m != null);
   const finMins = pairs.map((p) => p.fin).filter((m) => m != null);

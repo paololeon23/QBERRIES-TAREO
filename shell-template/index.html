@@ -541,7 +541,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="error-focus__count" id="errorFocusCount">0 errores</span>
                       <div class="error-focus__btns">
-                        <button type="button" class="btn btn--danger-soft btn--sm" id="btnVerErrores" title="Errores del filtro actual (actividad / fundo)">Ver</button>
+                        <button type="button" class="btn btn--danger-soft btn--sm" id="btnVerErrores" title="Todos los errores · todos los fundos · actividades seleccionadas">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarErrores" title="Volver a filtros previos">Atrás</button>
                         <button type="button" class="btn btn--ghost btn--sm" id="btnRestaurarTodo" title="Limpiar todos los filtros">Reset</button>
                       </div>
@@ -551,7 +551,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="warn-focus__count" id="warnFocusCount">0 horas extras</span>
                       <div class="warn-focus__btns">
-                        <button type="button" class="btn btn--warn-soft btn--sm" id="btnVerAvisos" title="Horas extras del filtro actual (actividad / fundo)">Ver</button>
+                        <button type="button" class="btn btn--warn-soft btn--sm" id="btnVerAvisos" title="Todas las horas extras · todos los fundos · actividades seleccionadas">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarAvisos" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -560,7 +560,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="pase-focus__count" id="paseFocusCount">0 posibles salidas</span>
                       <div class="pase-focus__btns">
-                        <button type="button" class="btn btn--pase-soft btn--sm" id="btnVerPases" title="Posibles salidas del filtro actual (actividad / fundo)">Ver</button>
+                        <button type="button" class="btn btn--pase-soft btn--sm" id="btnVerPases" title="Todas las posibles salidas · todos los fundos · actividades seleccionadas">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarPases" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -569,7 +569,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="dup-focus__count" id="dupFocusCount">0 duplicados</span>
                       <div class="dup-focus__btns">
-                        <button type="button" class="btn btn--dup-soft btn--sm" id="btnVerDups" title="Duplicados del filtro actual (LICAPA · II · III · IV + actividad)">Ver</button>
+                        <button type="button" class="btn btn--dup-soft btn--sm" id="btnVerDups" title="Todos los duplicados · todos los fundos · actividades seleccionadas">Ver</button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarDups" title="Volver a filtros previos">Atrás</button>
                       </div>
                     </div>
@@ -588,7 +588,7 @@
                       <span class="focus-chip__dot" aria-hidden="true"></span>
                       <span class="fatal-focus__count" id="fatalFocusCount">0 errores fatales</span>
                       <div class="fatal-focus__btns">
-                        <button type="button" class="btn btn--fatal-soft btn--sm" id="btnVerFatales" title="DNI / código sin nombre de trabajador">
+                        <button type="button" class="btn btn--fatal-soft btn--sm" id="btnVerFatales" title="Errores fatales · todos los fundos · actividades seleccionadas">
                           Ver
                         </button>
                         <button type="button" class="btn btn--ghost btn--sm is-hidden" id="btnRegresarFatales" title="Volver a filtros previos">Atrás</button>
@@ -723,7 +723,7 @@
                   <h2 class="pases-header__title">Distribución</h2>
                   <p class="pases-header__sub">
                     Misma data de <strong>Tareo</strong> (#/tareo): personas únicas por supervisor · actividad · fundo
-                    (sin duplicar mañana/tarde · <strong>07:30→12:00</strong> / <strong>13:00→18:06</strong>).
+                    (sin duplicar mañana/tarde · <strong>06:30→12:00</strong> / <strong>13:00→17:06</strong>).
                   </p>
                 </div>
                 <div class="pases-header__actions">
@@ -892,7 +892,7 @@
                 <article class="rules-card">
                   <span class="rules-card__tag">Horarios</span>
                   <h3 class="rules-card__title">Turnos y descanso</h3>
-                  <p class="rules-card__text">Entrada <strong>07:30→12:00</strong>, almuerzo <strong>12:00–13:00</strong>, salida <strong>18:06</strong>. Extras aceptadas: <strong>+0.5 / +1 / +1.5 h</strong> (18:36 / 19:06 / 19:36 · horas 10.1 / 10.6 / 11.1). Entre turnos <strong>1 h de descanso</strong>.</p>
+                  <p class="rules-card__text">Entrada <strong>06:30→12:00</strong>, almuerzo <strong>12:00–13:00</strong>, salida <strong>17:06</strong>. Extras aceptadas: <strong>+0.5 / +1 / +1.5 h</strong> (17:36 / 18:06 / 18:36 · horas 10.1 / 10.6 / 11.1). Entre turnos <strong>1 h de descanso</strong>.</p>
                 </article>
                 <article class="rules-card">
                   <span class="rules-card__tag rules-card__tag--danger">Error</span>
@@ -1601,7 +1601,7 @@
       <div class="modal__backdrop" data-close-modal="success"></div>
       <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="modalSuccessTitle">
         <div class="modal__icon" aria-hidden="true">?</div>
-        <h2 class="modal__title" id="modalSuccessTitle">Se subi· correctamente</h2>
+        <h2 class="modal__title" id="modalSuccessTitle">Se subió correctamente</h2>
         <p class="modal__text" id="modalSuccessText"></p>
         <button type="button" class="btn btn--primary" id="btnCloseSuccessModal">Continuar</button>
       </div>
@@ -1627,7 +1627,7 @@
         <p class="errores-modal__hint" id="planillasFaltantesHint">
           <b>Activos</b> = s· trabajan ? deben cerrar planilla.
           Comparativa: <b>Total</b> trabajadores vs <b>Cerraron</b> (jornada completa) vs <b>Solo mañana</b> (enfermo/salida temprana OK).
-          Cerró si al menos 1 trabajador tiene tarde; no cerró si todos quedan solo en mañana (07:30→12:00).
+          Cerró si al menos 1 trabajador tiene tarde; no cerró si todos quedan solo en mañana (06:30→12:00).
           <b>No activos</b> = ya no trabajan ? no deben subir tareo (botón Av·same).
         </p>
 
@@ -1771,7 +1771,7 @@
         <p class="rt-filter-modal__eyebrow">Filtro · Tareo</p>
         <h2 class="modal__title" id="tareoActFilterTitle">Actividades</h2>
         <p class="rt-filter-modal__hint" id="tareoActFilterHint">
-          Por defecto: cosecha. Horario: 07:30→12:00 / 13:00→18:06 (extras +0.5 / +1 / +1.5 h).
+          Por defecto: cosecha. Horario: 06:30→12:00 / 13:00→17:06 (extras +0.5 / +1 / +1.5 h).
         </p>
 
         <div class="rt-filter-modal__toolbar">
@@ -1925,7 +1925,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script type="module" src="js/shell.js?v=20261208verif1"></script>
-    <script type="module" src="js/validacion-app.js?v=20261217focus1"></script>
+    <script type="module" src="js/validacion-app.js?v=20261218swal2"></script>
     <script type="module" src="js/distribucion-app.js?v=20261208doble1"></script>
     <script type="module" src="js/reporte-trabajadores-app.js?v=20260921ok1"></script>
     <script type="module" src="js/verificacion-app.js?v=20261216jar1"></script>

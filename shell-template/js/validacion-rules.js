@@ -1,6 +1,6 @@
 /** Motor de reglas: valida suma del día (turnos) solo en COSTO DE COSECHA. */
 
-import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261217focus1";
+import { HOUR_BASE, HOURS_LABEL, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261218swal2";
 import {
   countSupervisoresCosto,
   isSupervisorSoloHorasEquipo,
@@ -13,12 +13,12 @@ import {
   getHorariosCosecha,
   isActividadHorarioNuevo,
   shouldValidateClockHorario
-} from "./horarios-cosecha.js?v=20261217focus1";
+} from "./horarios-cosecha.js?v=20261218swal2";
 
 /**
- * Horarios COSTO DE COSECHA (ver horarios-cosecha.js):
- * - Entrada 07:30→12:00 / 13:00→18:06
- * - Extras de salida: +0.5 / +1 / +1.5 h (18:36 / 19:06 / 19:36)
+ * Horario único (ver horarios-cosecha.js):
+ * - Entrada 06:30→12:00 / 13:00→17:06 = 9.6 h
+ * - Extras de salida: +0.5 / +1 / +1.5 h (17:36 / 18:06 / 18:36)
  */
 const REST_GAP_MIN = 60;
 

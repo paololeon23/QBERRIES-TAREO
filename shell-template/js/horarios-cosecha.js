@@ -1,35 +1,13 @@
-/** Horarios por Macro Partida / actividad. */
+/** Horario único para todas las macros / actividades. */
 
 import { HOUR_STEPS } from "./excel-parser.js?v=20261208area1";
 
 /**
- * COSTO DE COSECHA (actividades de cosecha):
- * 07:30→12:00 / 13:00→18:06
- * Extras: +0.5 / +1 / +1.5 → 18:36 / 19:06 / 19:36
- */
-const HORARIOS_COSECHA = {
-  firstStartMin: 7 * 60 + 30,
-  firstStartLabel: "07:30",
-  firstEndMin: 12 * 60,
-  firstEndLabel: "12:00",
-  secondStartMin: 13 * 60,
-  secondStartLabel: "13:00",
-  secondEndMin: 18 * 60 + 6,
-  secondEndLabel: "18:06",
-  directEndMin: 17 * 60 + 6,
-  directEndLabel: "17:06",
-  fullDayHours: 9.6,
-  restGapMin: 60,
-  secondEndExtraMins: [18 * 60 + 6, 18 * 60 + 36, 19 * 60 + 6, 19 * 60 + 36],
-  secondEndExtraLabels: ["18:06", "18:36", "19:06", "19:36"]
-};
-
-/**
- * Macro SANIDAD / PLANTACION:
+ * Todos (COSECHA · SANIDAD · PLANTACION · etc.):
  * 06:30→12:00 / 13:00→17:06 = 9.6 h
  * Extras: +0.5 / +1 / +1.5 → 17:36 / 18:06 / 18:36
  */
-const HORARIOS_SANIDAD_PLANTACION = {
+const HORARIOS_ACTUAL = {
   firstStartMin: 6 * 60 + 30,
   firstStartLabel: "06:30",
   firstEndMin: 12 * 60,
@@ -38,6 +16,7 @@ const HORARIOS_SANIDAD_PLANTACION = {
   secondStartLabel: "13:00",
   secondEndMin: 17 * 60 + 6,
   secondEndLabel: "17:06",
+  /** Fin directo sin almuerzo (06:30 + 9.6 h). */
   directEndMin: 16 * 60 + 6,
   directEndLabel: "16:06",
   fullDayHours: 9.6,
@@ -46,10 +25,11 @@ const HORARIOS_SANIDAD_PLANTACION = {
   secondEndExtraLabels: ["17:06", "17:36", "18:06", "18:36"]
 };
 
-/** Compat: alias histórico. */
-const HORARIOS_ACTUAL = HORARIOS_COSECHA;
+/** Alias histórico. */
+const HORARIOS_COSECHA = HORARIOS_ACTUAL;
+const HORARIOS_SANIDAD_PLANTACION = HORARIOS_ACTUAL;
 
-/** Actividades con horario de cosecha. Preseleccionadas al cargar. */
+/** Actividades con horario. Preseleccionadas al cargar. */
 export const ACTIVIDADES_HORARIO_NUEVO = [
   "CALIDAD",
   "COSECHA",
@@ -96,13 +76,17 @@ export function normMacroHorario(macro) {
     .trim();
 }
 
-/** Macro SANIDAD / PLANTACION → horario 06:30 / 17:06. */
-export function isMacroSanidadPlantacion(macro) {
-  const m = normMacroHorario(macro);
+export function isMacroSanidadPlantacion(macroOrActividad) {
+  const m = normMacroHorario(macroOrActividad);
   if (!m) return false;
   if (m.includes("SANIDAD")) return true;
   if (m.includes("PLANTACION")) return true;
   return false;
+}
+
+/** Todos usan 06:30 / 17:06. */
+export function usesHorario0630() {
+  return true;
 }
 
 /** True si la actividad usa el horario de cosecha. */
@@ -159,36 +143,26 @@ function wrapHorario(base) {
 }
 
 /**
- * Horario según Macro Partida:
- * - SANIDAD / PLANTACION → 06:30→12:00 / 13:00→17:06
- * - resto (cosecha) → 07:30→12:00 / 13:00→18:06
+ * Horario único para todos:
+ * 06:30→12:00 / 13:00→17:06 (9.6 h)
  */
 export function getHorariosCosecha(fundoOrOpts, actividadArg) {
-  let fundo = fundoOrOpts;
-  let actividad = actividadArg;
-  let macro = "";
-  if (fundoOrOpts && typeof fundoOrOpts === "object" && !Array.isArray(fundoOrOpts)) {
-    fundo = fundoOrOpts.fundo;
-    actividad = fundoOrOpts.actividad ?? actividadArg;
-    macro = fundoOrOpts.macroPartida || fundoOrOpts.macro || "";
-  }
-  void fundo;
-  void actividad;
-  if (isMacroSanidadPlantacion(macro)) {
-    return wrapHorario(HORARIOS_SANIDAD_PLANTACION);
-  }
-  return wrapHorario(HORARIOS_COSECHA);
+  void fundoOrOpts;
+  void actividadArg;
+  void HORARIOS_COSECHA;
+  void HORARIOS_SANIDAD_PLANTACION;
+  return wrapHorario(HORARIOS_ACTUAL);
 }
 
-/** ¿Hay que validar horario de reloj en esta fila/grupo? */
+/** Validar reloj en COSTO DE COSECHA y macros SANIDAD / PLANTACION. */
 export function shouldValidateClockHorario(row) {
   if (!row) return false;
-  if (isMacroSanidadPlantacion(row.macroPartida)) return true;
   if (row.esCostoCosecha) return true;
+  if (isMacroSanidadPlantacion(row.macroPartida)) return true;
+  if (isMacroSanidadPlantacion(row.actividad)) return true;
   return false;
 }
 
-/** Texto corto para hints de UI. */
 export function horarioMananaLabel(fundo, actividad, macro) {
   const hz = getHorariosCosecha({ fundo, actividad, macroPartida: macro });
   return `${hz.firstStartLabel}→${hz.firstEndLabel}`;
@@ -200,22 +174,12 @@ export function horarioTardeLabel(fundo, actividad, macro) {
 }
 
 export function horarioResumenHint(fundo, actividad, macro) {
-  if (isMacroSanidadPlantacion(macro)) {
-    return "06:30→12:00 / 13:00→17:06 (SANIDAD · PLANTACIÓN · 9.6 h)";
-  }
-  if (fundo || actividad) {
-    return `${horarioMananaLabel(fundo, actividad, macro)} / ${horarioTardeLabel(fundo, actividad, macro)} (+0.5 / +1 / +1.5 h)`;
-  }
-  return "Entrada 07:30 → almuerzo 12:00–13:00 → salida 18:06 (extras 18:36 / 19:06 / 19:36)";
+  void fundo;
+  void actividad;
+  void macro;
+  return "06:30→12:00 / 13:00→17:06 (9.6 h · extras 17:36 / 18:06 / 18:36)";
 }
 
-export function horarioHintForActividad(actividad, macro) {
-  if (isMacroSanidadPlantacion(macro)) {
-    return "06:30→12:00 / 13:00→17:06";
-  }
-  const key = actividadHorarioKey(actividad);
-  if (key.includes("SANIDAD") || key.includes("PLANTACION")) {
-    return "06:30→12:00 / 13:00→17:06";
-  }
-  return "07:30→12:00 / 13:00→18:06";
+export function horarioHintForActividad(_actividad, _macro) {
+  return "06:30→12:00 / 13:00→17:06";
 }

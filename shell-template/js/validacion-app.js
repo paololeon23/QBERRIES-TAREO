@@ -1,7 +1,7 @@
 /** Orquestación: upload, modal, reportes, historial. */
 
-import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261217focus1";
-import { validateDataset } from "./validacion-rules.js?v=20261217focus1";
+import { parseExcelBuffer, matchExactHourStep, classifyDayHours, isNombreTrabajadorVacio } from "./excel-parser.js?v=20261218swal2";
+import { validateDataset } from "./validacion-rules.js?v=20261218swal2";
 import {
   isFillingTareoFilters,
   populateFilters,
@@ -25,7 +25,7 @@ import {
   syncActividadFilterButton,
   matchVariedadFilter,
   setLoteVariedadResolver
-} from "./validacion-table.js?v=20261217focus1";
+} from "./validacion-table.js?v=20261218swal2";
 import { countSupervisoresCosto, countScanerCosto, countCosechaCosto } from "./validacion-kpi.js?v=20261206sup1";
 import {
   openResumenModal,
@@ -46,7 +46,7 @@ import {
 import {
   isActividadHorarioNuevo,
   horarioHintForActividad
-} from "./horarios-cosecha.js?v=20261217focus1";
+} from "./horarios-cosecha.js?v=20261218swal2";
 import { getCurrentRoute } from "./shell.js";
 
 const HISTORY_KEY = "qb-validacion-history";
@@ -73,11 +73,18 @@ function $(id) {
   return document.getElementById(id);
 }
 
-function showSuccessModal(text) {
+function showSuccessModal(text, title = "Se subió correctamente") {
   const modal = $("modalSuccess");
   const body = $("modalSuccessText");
+  const titleEl = $("modalSuccessTitle");
+  if (titleEl) titleEl.textContent = title;
   if (body) body.textContent = text;
   if (modal) modal.hidden = false;
+}
+
+/** Aviso in-app (mismo modal · no window.alert) */
+function showAppAlert(text, title = "Aviso") {
+  showSuccessModal(text, title);
 }
 
 function hideSuccessModal() {
@@ -130,7 +137,7 @@ const KPI_HELP = {
     html: `
       <p>Extras exactos sobre 9.6: <strong>10.1</strong> (+0.5 h), <strong>10.6</strong> (+1 h), <strong>11.1</strong> (+1.5 h). Tope <strong>12</strong>.</p>
       <ul>
-        <li>Horario: entrada <strong>07:30</strong>, almuerzo <strong>12:00–13:00</strong>, salida <strong>18:06</strong> (extras 18:36 / 19:06 / 19:36).</li>
+        <li>Horario: entrada <strong>06:30</strong>, almuerzo <strong>12:00–13:00</strong>, salida <strong>17:06</strong> (extras 17:36 / 18:06 / 18:36).</li>
         <li>Cualquier otro número (ej. 11.37) no es aviso: va en <strong>rojo</strong>.</li>
       </ul>`
   },
@@ -485,7 +492,7 @@ function syncFilterTips(filteredCount) {
     [
       "btnFltActividad",
       (f.actividades || []).length
-        ? `Activo: ${(f.actividades || []).length} actividad(es). Cosecha → 07:30/18:06 (+0.5/+1/+1.5 h). ${living}.`
+        ? `Activo: ${(f.actividades || []).length} actividad(es). Horario → 06:30/17:06 (+0.5/+1/+1.5 h). ${living}.`
         : `Sin actividades seleccionadas. ${living}.`
     ],
     [
@@ -817,13 +824,13 @@ function syncFatalFocusUi(totalFatales) {
   btnBack?.classList.toggle("is-hidden", !state.fatalFocusMode);
 }
 
-function getScopeFilters(base = null, { ignoreActividades = false } = {}) {
+function getScopeFilters(base = null, { ignoreActividades = false, allFundos = false } = {}) {
   const f = base || readFilters();
   return {
-    supervisor: f.supervisor || "",
-    fundo: f.fundo || "",
+    supervisor: allFundos ? "" : f.supervisor || "",
+    fundo: allFundos ? "" : f.fundo || "",
     fecha: f.fecha || "",
-    variedad: f.variedad || "",
+    variedad: allFundos ? "" : f.variedad || "",
     macro: f.macro || "",
     actividad: f.actividad || "",
     actividades: ignoreActividades
@@ -841,13 +848,29 @@ function getScopeFilters(base = null, { ignoreActividades = false } = {}) {
 }
 
 /**
- * Alcance para contadores (errores / horas extras / pases / duplicados):
- * respeta fundo · supervisor · variedad · fecha · actividades del modal
- * (Predeterminadas / selección actual).
+ * Contadores / Ver: todos los fundos · siempre según actividades seleccionadas.
  */
-function getScopedRows(baseFilters = null, opts = { ignoreActividades: false }) {
+function getScopedRows(baseFilters = null, opts = { ignoreActividades: false, allFundos: true }) {
   if (!state.validated) return [];
-  return filterRows(state.validated.rows, getScopeFilters(baseFilters, opts));
+  return filterRows(
+    state.validated.rows,
+    getScopeFilters(baseFilters, {
+      ignoreActividades: Boolean(opts?.ignoreActividades),
+      allFundos: opts?.allFundos !== false
+    })
+  );
+}
+
+/** Al entrar a Ver: limpia fundo/supervisor/variedad; conserva actividades. */
+function focusViewFilters(current, extra = {}) {
+  return {
+    ...current,
+    fundo: "",
+    supervisor: "",
+    variedad: "",
+    ...extra,
+    actividades: Array.isArray(current.actividades) ? [...current.actividades] : []
+  };
 }
 
 function lockEstadoFilter(value, labelHtml) {
@@ -899,17 +922,17 @@ function enterErrorFocusMode() {
   const scoped = getScopedRows(current);
   const total = countTotalErrors(scoped);
   if (!total) {
-    window.alert("No hay registros con error en el filtro actual (actividad / fundo).");
+    showAppAlert(
+      "No hay errores en las actividades seleccionadas (todos los fundos).",
+      "Sin errores"
+    );
     return;
   }
   softClearFocusFlags();
   state.savedFiltersBeforeErrorFocus = current;
   state.errorFocusMode = true;
   populateFilters(state, { errorOnly: true });
-  applyFiltersObject({
-    ...current,
-    estado: "rojo"
-  });
+  applyFiltersObject(focusViewFilters(current, { estado: "rojo" }));
   lockEstadoFilter("rojo", "Errores (DNI · dup · &gt;12 · cruce)");
   refreshView();
 }
@@ -931,17 +954,17 @@ function enterWarnFocusMode() {
   const scoped = getScopedRows(current);
   const total = countTotalWarnings(scoped);
   if (!total) {
-    window.alert("No hay horas extras (suma > 9.6) en el filtro actual (actividad / fundo).");
+    showAppAlert(
+      "No hay horas extras (suma > 9.6) en las actividades seleccionadas (todos los fundos).",
+      "Sin horas extras"
+    );
     return;
   }
   softClearFocusFlags();
   state.savedFiltersBeforeWarnFocus = current;
   state.warnFocusMode = true;
   populateFilters(state, { warnOnly: true });
-  applyFiltersObject({
-    ...current,
-    estado: "aviso"
-  });
+  applyFiltersObject(focusViewFilters(current, { estado: "aviso" }));
   lockEstadoFilter("aviso", "Horas extras &gt; 9.6");
   refreshView();
 }
@@ -962,17 +985,17 @@ function enterPaseFocusMode() {
   const scoped = getScopedRows(current);
   const total = countTotalPosibleSalidas(scoped);
   if (!total) {
-    window.alert("No hay posibles salidas (suma < 9.6 h) en el filtro actual (actividad / fundo).");
+    showAppAlert(
+      "No hay posibles salidas (suma < 9.6 h) en las actividades seleccionadas (todos los fundos).",
+      "Sin posibles salidas"
+    );
     return;
   }
   softClearFocusFlags();
   state.savedFiltersBeforePaseFocus = current;
   state.paseFocusMode = true;
   populateFilters(state, { paseOnly: true });
-  applyFiltersObject({
-    ...current,
-    estado: "posible-salida"
-  });
+  applyFiltersObject(focusViewFilters(current, { estado: "posible-salida" }));
   lockEstadoFilter("posible-salida", "Posible pase / corte &lt; 9.6");
   refreshView();
 }
@@ -993,14 +1016,17 @@ function enterDupFocusMode() {
   const scoped = getScopedRows(current);
   const total = countTotalDuplicados(scoped);
   if (!total) {
-    window.alert("No hay turnos duplicados en el filtro actual (actividad / fundo LICAPA…).");
+    showAppAlert(
+      "No hay turnos duplicados en las actividades seleccionadas (todos los fundos).",
+      "Sin duplicados"
+    );
     return;
   }
   softClearFocusFlags();
   state.savedFiltersBeforeDupFocus = current;
   state.dupFocusMode = true;
   populateFilters(state, { dupOnly: true });
-  applyFiltersObject({ ...current });
+  applyFiltersObject(focusViewFilters(current));
   refreshView();
 }
 
@@ -1020,16 +1046,16 @@ function enterFatalFocusMode() {
   const scoped = getScopedRows(current);
   const total = countTotalFatales(scoped);
   if (!total) {
-    window.alert("No hay errores fatales (DNI sin nombre de trabajador) en el filtro actual.");
+    showAppAlert(
+      "No hay errores fatales (DNI sin nombre) en las actividades seleccionadas (todos los fundos).",
+      "Sin errores fatales"
+    );
     return;
   }
   softClearFocusFlags();
   state.savedFiltersBeforeFatalFocus = current;
   state.fatalFocusMode = true;
-  applyFiltersObject({
-    ...current,
-    estado: ""
-  });
+  applyFiltersObject(focusViewFilters(current, { estado: "" }));
   refreshView();
 }
 
@@ -1094,7 +1120,18 @@ function refreshViewNow({ keepPage = false } = {}) {
   const filters = readFilters();
   if (state.dupFocusMode) filters.soloDuplicados = true;
   if (state.fatalFocusMode) filters.soloFatales = true;
-  /* Foco Ver: respeta Predeterminadas / fundo del modal rt-filter */
+  /* Ver errores/extras/salidas/dups: todos los fundos · solo actividades elegidas */
+  if (
+    state.errorFocusMode ||
+    state.warnFocusMode ||
+    state.paseFocusMode ||
+    state.dupFocusMode ||
+    state.fatalFocusMode
+  ) {
+    filters.fundo = "";
+    filters.supervisor = "";
+    filters.variedad = "";
+  }
 
   let filtered = filterRows(state.validated.rows, filters);
   /* No ampliar Predeterminadas / fundo: si el filtro deja 0, la tabla queda vacía. */

@@ -6,14 +6,14 @@ import {
   HOURS_LABEL,
   HOUR_BASE,
   isNombreTrabajadorVacio
-} from "./excel-parser.js?v=20261217focus1";
+} from "./excel-parser.js?v=20261218swal2";
 import {
   ACTIVIDADES_HORARIO_NUEVO,
   isActividadHorarioNuevo,
   matchActividadHorarioNuevoLabel,
   normActividadHorario,
   actividadHorarioKey
-} from "./horarios-cosecha.js?v=20261217focus1";
+} from "./horarios-cosecha.js?v=20261218swal2";
 
 const ACT_SIN_ACTIVIDAD = "(Sin actividad)";
 
